@@ -2,6 +2,19 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e versões em [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.3.0] - 2026-11-30
+
+### Adicionado
+- Modelos prontos para copiar em `skills/padrao-docs/assets/templates/` (INDEX, ADR, runbook, INDEX de módulo), gerados da seção 7 por `tools/gerar_templates.py`. Um teste falha se divergirem da seção 7.
+- README: perguntas frequentes e comparação com Diátaxis, arc42, spec-kit e "só README".
+- `SECURITY.md` e modelos de issue (bug do verificador, proposta de mudança no padrão).
+- SKILL.md: partir dos modelos e o que fazer quando outra skill (PRD, ADR) escreve o conteúdo.
+- Regra 1: `.specify/` (spec-kit) e `_bmad-output/` (BMAD) como pastas de plano/spec de ferramenta.
+
+### Mudou
+- A seção 15 (pastas do código por tipo) passou para `references/pastas-por-tipo.md`; a especificação principal caiu de 899 para cerca de 750 linhas. O título e a numeração da seção 15 continuam no índice.
+- Os modelos usam nomes planos (`adr-0000-template.md`...) porque pastas fundas estouram o limite de caminho do Windows dentro do cache de plugins.
+
 ## [1.2.0] - 2026-11-30
 
 ### Adicionado

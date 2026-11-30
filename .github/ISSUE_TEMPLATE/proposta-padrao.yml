@@ -1,0 +1,23 @@
+name: Proposta de mudança no padrão
+description: Uma regra, um caminho ou um tipo de projeto que deveria mudar.
+labels: [proposta]
+body:
+  - type: input
+    id: secao
+    attributes:
+      label: Seção do padrão
+      description: Ex. seção 3, regra 5, seção 15 (pastas por tipo).
+    validations:
+      required: true
+  - type: textarea
+    id: problema
+    attributes:
+      label: Problema concreto
+      description: O que deu errado num projeto real seguindo o padrão como está.
+    validations:
+      required: true
+  - type: textarea
+    id: proposta
+    attributes:
+      label: Proposta
+      description: O texto novo, se já tiver. Mudança em caminho de arquivo ou código de achado só entra em versão maior.

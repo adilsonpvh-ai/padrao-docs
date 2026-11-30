@@ -1,0 +1,30 @@
+name: Bug no verificador
+description: O docs_check.py acusou algo errado, deixou de acusar ou quebrou.
+labels: [bug]
+body:
+  - type: input
+    id: versao
+    attributes:
+      label: Versão
+      description: Saída de `python docs_check.py --version`
+    validations:
+      required: true
+  - type: input
+    id: codigo
+    attributes:
+      label: Código do achado
+      description: Ex. CON005, RBK002. Deixe vazio se o script quebrou.
+  - type: textarea
+    id: saida
+    attributes:
+      label: Saída com --format json
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: O que você esperava
+      description: E, se puder, a árvore mínima de arquivos que reproduz o problema.
+    validations:
+      required: true

@@ -466,5 +466,44 @@ class DocsCheckTest(unittest.TestCase):
         self.assertIn("AGT001", self.codigos(dados))
 
 
+    # --- 1.3.0: modelos prontos e seção 15 em arquivo próprio --------------------------------
+
+    def test_templates_iguais_a_secao_7(self):
+        r = subprocess.run([sys.executable, str(RAIZ_REPO / "tools" / "gerar_templates.py"), "--check"],
+                           capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_templates_copiados_nao_geram_erro(self):
+        tpl = SCRIPT.parents[1] / "assets" / "templates"
+        arqs = conforme()
+        arqs["docs/architecture/adr/0000-template.md"] = (tpl / "adr-0000-template.md").read_text(encoding="utf-8")
+        arqs["docs/operations/runbooks/_template.md"] = (tpl / "runbook-template.md").read_text(encoding="utf-8")
+        escrever(self.raiz, arqs)
+        codigo, dados = self.rodar()
+        self.assertEqual(codigo, 0, self.achados(dados, "erro"))
+        self.assertFalse({"CON001", "RBK002", "ADR004"} & self.codigos(dados), dados["achados"])
+
+    def test_index_do_modelo_e_reconhecido(self):
+        tpl = SCRIPT.parents[1] / "assets" / "templates"
+        arqs = conforme()
+        arqs["docs/INDEX.md"] = (tpl / "INDEX.md").read_text(encoding="utf-8")
+        escrever(self.raiz, arqs)
+        _, dados = self.rodar()
+        # o modelo cita arquivos que este projeto não tem (IDX001 esperado), mas é bem formado
+        self.assertFalse({"IDX003", "IDX005", "IDX006", "IDX007"} & self.codigos(dados), dados["achados"])
+
+    def test_secao_15_aponta_para_arquivo_que_existe(self):
+        ref = SCRIPT.parents[1] / "references"
+        spec = (ref / "padrao-docs.md").read_text(encoding="utf-8")
+        self.assertIn("## 15. ESTRUTURA DE PASTAS DO CÓDIGO POR TIPO", spec)
+        self.assertIn("pastas-por-tipo.md", spec)
+        pastas = (ref / "pastas-por-tipo.md").read_text(encoding="utf-8")
+        self.assertIn("Infra como código e redes", pastas)
+        self.assertEqual(pastas.count("```") % 2, 0)
+
+
+RAIZ_REPO = SCRIPT.parents[3]
+
+
 if __name__ == "__main__":
     unittest.main()

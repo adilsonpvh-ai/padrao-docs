@@ -19,12 +19,12 @@ tarefa pede (o índice no topo do arquivo lista todas).
 | Tarefa | Seções |
 |---|---|
 | Criar docs/ num projeto novo ou sem docs | 0, 2, 3, 5, 7, 8, 9, 11 (e 6 se houver entrega); projeto sem docs: também o fim da 10 |
-| Revisar pastas e docs juntos | 15 primeiro, depois a linha acima |
+| Revisar pastas e docs juntos | 15 (`references/pastas-por-tipo.md`) primeiro, depois a linha acima |
 | Saber se um arquivo deve existir | 3 (e regra 3 na seção 8) |
-| Escrever um doc específico | 9 (conteúdo mínimo) e 7 (modelos) |
+| Escrever um doc específico | 9 (conteúdo mínimo); modelos prontos em `assets/templates/` (seção 7) |
 | Doc e código divergem | 8, regra 2 |
 | Migrar layout numerado antigo | 10 (+ 3, 7, 8, 9 e 11 para os itens novos) |
-| Estrutura de pastas do código | 15 |
+| Estrutura de pastas do código | 15, que fica em `references/pastas-por-tipo.md` |
 | Release, rollback, ambientes | 5 e 6 |
 | Conferir o resultado | 16 |
 | Ajustar AGENTS.md / CLAUDE.md | 11 e 17 |
@@ -46,6 +46,13 @@ quem confia nele numa hora de pressão; a ausência declarada não engana ningu�
 
 Projeto pequeno (um script ou utilitário sem entrega, estado ou segredo) fica abaixo do
 limiar da seção 0: basta um bom README.
+
+Para criar um arquivo, parta do modelo em `assets/templates/` (o README de lá diz o destino)
+e troque cada `<...>` por dado real; o que não tiver dado fica fora.
+
+Outras skills podem escrever o conteúdo (uma de PRD, de ADR, de README). Esta decide se o
+doc deve existir e onde ele mora: o resultado delas vai para o caminho do padrão e segue o
+conteúdo mínimo da seção 9.
 
 Escreva o conteúdo dos docs no idioma do projeto ou do usuário. Os caminhos e nomes de
 arquivo do padrão (`banco-de-dados.md`, `fluxos.md`...) não mudam: o verificador e outras

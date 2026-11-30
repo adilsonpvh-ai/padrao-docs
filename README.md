@@ -212,7 +212,7 @@ jobs:
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/adilsonpvh-ai/padrao-docs
-    rev: v1.2.0
+    rev: v1.3.0
     hooks:
       - id: padrao-docs
 ```
@@ -227,6 +227,39 @@ repos:
 
 Para saber quando sai versão nova: no GitHub, **Watch → Custom → Releases**. O que mudou fica no [CHANGELOG](CHANGELOG.md). Caminhos da árvore `docs/`, códigos de achado e códigos de saída só mudam em versão maior (2.0.0).
 
+## Perguntas frequentes
+
+**Preciso do graphify?**
+Não. O verificador funciona sem ele; com o `graphify-out/graph.json` no repositório ele só acrescenta a checagem de áreas do código sem documentação.
+
+**Funciona sem o Claude Code?**
+Sim. A skill segue o formato aberto de Agent Skills (`npx skills add` instala para Codex, Cursor e outros), e o verificador é um script Python comum.
+
+**Ele vai apagar ou mover meus docs?**
+Não sem você aprovar. A skill mostra a árvore antes → depois e espera. O verificador é somente leitura.
+
+**Por que os nomes de arquivo são em português?**
+Porque o padrão nasceu em projetos brasileiros e os nomes são identificadores fixos: o verificador e as instruções do agente dependem deles. O conteúdo de cada doc pode estar em qualquer idioma.
+
+**Posso usar só o verificador, sem a skill?**
+Pode: `uses: adilsonpvh-ai/padrao-docs@v1` no CI, o hook de pre-commit, ou `python skills/padrao-docs/scripts/docs_check.py .`.
+
+**Tenho um aviso que não se aplica ao meu projeto.**
+Use `--ignore CODIGO` (ou o prefixo, como `COB`). Se achar que a regra está errada, abra uma issue com a saída `--format json`.
+
+## Como se compara
+
+| | padrao-docs | Diátaxis | arc42 | spec-kit | Só README |
+|---|---|---|---|---|---|
+| Foco | docs internos do repositório, para pessoas e agentes | tipos de doc para o usuário final | arquitetura | spec → plano → tarefas de uma feature | visão geral |
+| Diz quais arquivos criar | sim, pelo que o código tem | não (é um mapa) | 12 seções fixas | só da feature | — |
+| Ausência declarada (`n/a: motivo`) | sim | não | não | não | não |
+| Doc normativo × código | regra explícita | não | não | a spec manda | não |
+| Verificador automático | sim, com CI | não | não | não | não |
+| Pastas do código por tipo | sim | não | não | não | não |
+
+Combinam bem: o spec-kit cuida da feature em andamento (`.specify/`), o padrão cuida de onde o que é durável mora depois.
+
 ## O que tem aqui
 
 ```text
@@ -235,8 +268,12 @@ action.yml                   GitHub Action
 .pre-commit-hooks.yaml       hook de pre-commit
 skills/padrao-docs/
 ├── SKILL.md                 instruções da skill
-├── references/padrao-docs.md especificação completa (18 seções)
+├── references/
+│   ├── padrao-docs.md       especificação (seções 0 a 17)
+│   └── pastas-por-tipo.md   seção 15: pastas do código por tipo de projeto
+├── assets/templates/        modelos prontos (INDEX, ADR, runbook, módulo)
 └── scripts/docs_check.py    verificador
+tools/gerar_templates.py     regenera os modelos a partir da seção 7
 tests/                       testes automáticos (python -m unittest discover -s tests)
 └── fixtures/conforme/       projeto de exemplo que passa no verificador
 ```
