@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash  # no Windows o padrão seria PowerShell, que ignora falha de comando no meio do bloco
+
+jobs:
+  test:
+    name: testes (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Testes do verificador
+        run: python -m unittest discover -s tests -v
+      - name: Manifestos do plugin são JSON válido
+        run: |
+          python -m json.tool .claude-plugin/marketplace.json
+          python -m json.tool .claude-plugin/plugin.json
+      - name: Verificador roda no próprio repositório
+        run: python skills/padrao-docs/scripts/docs_check.py . --json

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-label="padrão docs/: documentação e pastas organizadas para qualquer projeto">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1f3a"/>
+      <stop offset="1" stop-color="#123c69"/>
+    </linearGradient>
+    <linearGradient id="acc" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#34d399"/>
+      <stop offset="1" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="320" rx="24" fill="url(#bg)"/>
+  <g font-family="Consolas, 'SFMono-Regular', Menlo, monospace" font-size="17" fill="#9fb3c8">
+    <text x="760" y="70">docs/</text>
+    <text x="760" y="98">├── INDEX.md</text>
+    <text x="760" y="126">├── 00-getting-started/</text>
+    <text x="760" y="154">├── architecture/  adr/</text>
+    <text x="760" y="182">├── product/</text>
+    <text x="760" y="210">├── operations/  runbooks/</text>
+    <text x="760" y="238">├── modules/&lt;dominio&gt;/</text>
+    <text x="760" y="266">└── work/</text>
+  </g>
+  <rect x="64" y="72" width="8" height="150" rx="4" fill="url(#acc)"/>
+  <text x="96" y="130" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="64" font-weight="700" fill="#ffffff">padrão docs/</text>
+  <text x="98" y="178" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="24" fill="#cfe3f5">Documentação e pastas organizadas para qualquer projeto</text>
+  <text x="98" y="214" font-family="'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="20" fill="#7dd3fc">skill para agentes de IA · verificador com graphify</text>
+</svg>

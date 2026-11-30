@@ -1,0 +1,28 @@
+{
+  "name": "padrao-docs",
+  "owner": {
+    "name": "adilsonpvh-ai",
+    "url": "https://github.com/adilsonpvh-ai"
+  },
+  "metadata": {
+    "description": "Padrão global de documentação docs/ e estrutura de pastas por tipo de projeto, com verificador.",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "padrao-docs",
+      "source": "./",
+      "description": "Organiza, audita e migra a pasta docs/ e a estrutura de pastas de qualquer projeto; inclui verificador integrado ao graphify.",
+      "license": "MIT",
+      "keywords": [
+        "documentation",
+        "docs",
+        "adr",
+        "runbooks",
+        "project-structure",
+        "graphify",
+        "pt-br"
+      ]
+    }
+  ]
+}

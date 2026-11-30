@@ -1,0 +1,10 @@
+{
+  "name": "padrao-docs",
+  "version": "1.0.0",
+  "description": "Padrão global de documentação docs/ e estrutura de pastas por tipo de projeto, com verificador integrado ao graphify.",
+  "author": { "name": "adilsonpvh-ai", "url": "https://github.com/adilsonpvh-ai" },
+  "homepage": "https://github.com/adilsonpvh-ai/padrao-docs",
+  "repository": "https://github.com/adilsonpvh-ai/padrao-docs",
+  "license": "MIT",
+  "keywords": ["documentation", "docs", "adr", "runbooks", "project-structure", "graphify", "pt-br"]
+}
