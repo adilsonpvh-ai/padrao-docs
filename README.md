@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/adilsonpvh-ai/padrao-docs/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/adilsonpvh-ai/padrao-docs/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-34d399"></a>
-  <img alt="Python 3.9+" src="https://img.shields.io/badge/python-3.9%2B-38bdf8">
+  <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-38bdf8">
   <img alt="Claude Code plugin" src="https://img.shields.io/badge/Claude%20Code-plugin-0b1f3a">
   <img alt="Agent Skills" src="https://img.shields.io/badge/Agent%20Skills-npx%20skills-123c69">
   <img alt="Idioma" src="https://img.shields.io/badge/idioma-pt--BR-ffd166">
@@ -101,7 +101,7 @@ O agente lê o código, classifica o tipo de projeto, cria só o que tem dado re
 
 ## Verificador
 
-O `docs_check.py` é somente leitura e usa só a biblioteca padrão do Python 3.9+.
+O `docs_check.py` é somente leitura e usa só a biblioteca padrão do Python 3.10+.
 
 ```bash
 python skills/padrao-docs/scripts/docs_check.py /caminho/do/projeto
@@ -152,7 +152,7 @@ Issues e pull requests são bem-vindos. Antes de abrir um PR:
 python -m unittest discover -s tests -v
 ```
 
-O CI roda a mesma suíte em Linux, Windows e macOS, com Python 3.9 e 3.13.
+O CI roda a mesma suíte em Linux, Windows e macOS, com Python 3.10 e 3.13.
 
 ## Licença
 
@@ -172,7 +172,7 @@ Core ideas:
 - **Nothing empty**: a file only exists when there is real data; otherwise `docs/INDEX.md` marks it `n/a: reason`.
 - **Descriptive vs. normative docs**: descriptive docs follow the code; normative docs (requirements, rules, ADRs, runbooks) win, and any divergence becomes a task.
 - **Docs are reference, not commands**: agents never run a runbook or resume a plan without being asked.
-- **Checkable**: `docs_check.py` (read-only, Python 3.9+, no dependencies) validates the structure and its consistency with the code and, with a [graphify](https://github.com/safishamsi/graphify) graph, reports code areas no doc mentions.
+- **Checkable**: `docs_check.py` (read-only, Python 3.10+, no dependencies) validates the structure and its consistency with the code and, with a [graphify](https://github.com/safishamsi/graphify) graph, reports code areas no doc mentions.
 
 Install:
 

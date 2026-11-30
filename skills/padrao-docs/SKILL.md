@@ -69,7 +69,7 @@ as implementa.
 
 ### 5. Verificar
 
-Rode o verificador (somente leitura, Python 3.9+, sem dependências):
+Rode o verificador (somente leitura, Python 3.10+, sem dependências):
 
 ```bash
 python "${CLAUDE_SKILL_DIR}/scripts/docs_check.py" <raiz-do-repo>

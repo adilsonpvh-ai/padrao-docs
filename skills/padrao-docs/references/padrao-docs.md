@@ -791,7 +791,7 @@ Fontes
 O graphify monta o grafo do código e dos docs, mas não conhece este padrão. O docs_check.py
 (scripts/docs_check.py, dentro da pasta da skill) lê o repositório e, se existir, o
 graphify-out/graph.json, e aponta o que está errado e o que ficou de fora. É somente leitura,
-só usa a biblioteca padrão do Python (3.9+) e funciona sem o graphify; o grafo só acrescenta
+só usa a biblioteca padrão do Python (3.10+) e funciona sem o graphify; o grafo só acrescenta
 a checagem de cobertura.
 
 Uso
