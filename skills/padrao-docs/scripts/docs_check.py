@@ -65,7 +65,7 @@ SINAIS_RELEASE = ["Dockerfile", "docker-compose.yml", "compose.yaml", "vercel.js
                   "*.csproj", "*.tf", "platformio.ini"]
 
 
-__version__ = "1.3.0"
+__version__ = "1.4.0"
 
 # Código estável por checagem: serve para --ignore, para CI e para tradução futura.
 # (regra, início do texto do problema) -> código. Mudar um código é mudança incompatível.
@@ -115,6 +115,10 @@ CODIGOS = [
     ("seção 9", "Espelho de tarefas", "WRK003"),
     ("modelo 7.4", "INDEX de módulo", "MOD003"),
     ("seção 11", "CLAUDE.md não importa", "AGT003"),
+    # 1.4.0
+    ("regra 2", "Função citada não existe", "CON006"),
+    ("cobertura", "Nó central", "COB002"),
+    ("graphify", "Grafo é do HEAD", "GRF005"),
 ]
 
 
@@ -657,6 +661,15 @@ def checar_grafo(raiz: Path, grafo: Path, ctx: dict) -> tuple[list[Achado], list
         A.append(Achado("aviso", "graphify", "graphify-out/graph.json",
                         f"Grafo gerado no commit {feito[:8]}, HEAD é {head[:8]}.",
                         "Rodar 'graphify update .' antes de confiar na análise."))
+    elif head and feito:
+        sujos = codigo_alterado(raiz)
+        if sujos:
+            A.append(Achado("aviso", "graphify", "graphify-out/graph.json",
+                            f"Grafo é do HEAD, mas há código alterado sem commit ({', '.join(sujos[:3])}).",
+                            "Rodar 'graphify update .' depois de salvar as mudanças."))
+    ctx["simbolos_grafo"] = {nome_simbolo(str(n.get("label", ""))) for n in nos
+                             if n.get("file_type") == "code"}
+    A += checar_nos_centrais(raiz, g, nos)
     if not any(str(n.get("source_file", "")).startswith("docs/") for n in nos):
         A.append(Achado("aviso", "graphify", "graphify-out/graph.json",
                         "Nenhum doc de docs/ está no grafo.",
@@ -688,6 +701,105 @@ def checar_grafo(raiz: Path, grafo: Path, ctx: dict) -> tuple[list[Achado], list
                             f"Área do código '{com}' ({len(arqs)} nós) não é citada em nenhum doc.",
                             "Citar em overview.md (Blocos) ou no doc do tema; ou ignorar se for detalhe."))
     return A, sorted(set(codigo_usado))
+
+
+# --- 1.4.0: cruzamentos mais finos entre docs, código e o grafo ------------------------------
+
+DOCS_DESCRITIVOS = {"onboarding.md", "setup.md", "overview.md", "trd.md", "banco-de-dados.md",
+                    "design-system.md"}   # [D]: o código vence, então citação velha é erro do doc
+MIN_GRAU_CENTRAL = 5                      # abaixo disso o "nó central" é ruído
+MAX_CENTRAIS = 5
+NOMES_GENERICOS = {"init", "main", "setup", "run", "render", "start", "stop", "load", "handle",
+                   "handler", "create", "update", "delete", "constructor", "default", "index",
+                   "build", "execute", "process", "apply", "call", "toString", "configure"}
+NOMES_GENERICOS = {n.lower() for n in NOMES_GENERICOS}
+
+
+def nome_simbolo(label: str) -> str:
+    """'calcularJuros()' -> 'calcularJuros'; '.total()' -> 'total'; 'Fatura.emitir()' -> 'emitir'."""
+    return label.strip().rstrip("()").rsplit(".", 1)[-1]
+
+
+def codigo_alterado(raiz: Path) -> list[str]:
+    """Arquivos de código modificados e ainda não commitados (docs/ não conta)."""
+    try:
+        r = subprocess.run(["git", "-C", str(raiz), "status", "--porcelain", "-z"],
+                           capture_output=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    out = []
+    for item in r.stdout.decode("utf-8", "replace").split("\0"):
+        rel = item[3:] if len(item) > 3 else ""
+        if rel and not rel.startswith("docs/") and Path(rel).suffix.lower() in EXT_CODIGO:
+            out.append(rel)
+    return out
+
+
+def checar_nos_centrais(raiz: Path, g: dict, nos: list) -> list[Achado]:
+    """Os nós mais conectados do código são a espinha do sistema: overview ou um ADR deve citá-los."""
+    grau: Counter = Counter()
+    for e in g.get("links", []) if isinstance(g.get("links"), list) else []:
+        if isinstance(e, dict):
+            grau[str(e.get("source"))] += 1
+            grau[str(e.get("target"))] += 1
+    docs = raiz / "docs"
+    texto = ler(docs / "architecture" / "overview.md") + "\n".join(
+        ler(p) for p in sorted((docs / "architecture" / "adr").glob("*.md"))
+        if (docs / "architecture" / "adr").is_dir())
+    if not texto.strip():
+        return []
+    # nome que se repete em vários arquivos (init() de cada página) é convenção, não espinha
+    arquivos_por_nome: dict[str, set] = defaultdict(set)
+    for n in nos:
+        if n.get("file_type") == "code":
+            arquivos_por_nome[nome_simbolo(str(n.get("label", ""))).lower()].add(n.get("source_file"))
+    candidatos = []
+    for n in nos:
+        nome = nome_simbolo(str(n.get("label", "")))
+        if (n.get("file_type") != "code" or n.get("external") or len(nome) < 4
+                or Path(nome).suffix.lower() in EXT_CODIGO  # nó de arquivo ("fatura.ts") não conta
+                or nome.lower() in NOMES_GENERICOS or len(arquivos_por_nome[nome.lower()]) >= 3):
+            continue
+        if grau[str(n.get("id"))] >= MIN_GRAU_CENTRAL:
+            candidatos.append((grau[str(n.get("id"))], nome, n.get("source_file", "")))
+    A, vistos = [], set()
+    for g_, nome, arq in sorted(candidatos, reverse=True):
+        if nome in vistos or len(vistos) >= MAX_CENTRAIS:
+            continue
+        vistos.add(nome)
+        stem = Path(arq).stem
+        if not re.search(rf"\b{re.escape(nome)}\b", texto) and not (len(stem) > 3 and stem in texto):
+            A.append(Achado("aviso", "cobertura", arq or nome,
+                            f"Nó central '{nome}' ({g_} conexões) não aparece no overview nem num ADR.",
+                            "Citar nos Blocos do overview.md, ou registrar a decisão num ADR."))
+    return A
+
+
+def checar_simbolos(raiz: Path, codigo: list[str], ctx: dict) -> list[Achado]:
+    """Função citada entre crases num doc [D] que não existe mais no grafo nem no código."""
+    docs = raiz / "docs"
+    citados = []  # (rel, linha, simbolo)
+    for p in sorted(docs.rglob("*.md")):
+        if p.name not in DOCS_DESCRITIVOS:
+            continue
+        rel, t = p.relative_to(raiz).as_posix(), ler(p)
+        linhas = t.splitlines()
+        for m in re.finditer(r"`((?:[A-Za-z_$][\w$]*\.)*([A-Za-z_$][\w$]{3,}))\(\)`", t):
+            n = t.count("\n", 0, m.start()) + 1
+            if not RE_CITA_AUSENTE.search(linhas[n - 1]):
+                citados.append((rel, n, m.group(2)))
+    if not citados:
+        return []
+    existentes = set(ctx.get("simbolos_grafo", set()))
+    for rel in codigo:  # confirma no texto do código: chamada de biblioteca também conta
+        try:
+            if (raiz / rel).stat().st_size <= MAX_BYTES:
+                existentes.update(re.findall(r"[A-Za-z_$][\w$]*", ler(raiz / rel)))
+        except OSError:
+            continue
+    return [Achado("aviso", "regra 2", rel, f"Função citada não existe no código: {s}()",
+                   "Doc [D] desatualizado: atualizar o nome ou remover a citação.", linha=n)
+            for rel, n, s in citados if s not in existentes]
 
 
 def main() -> int:
@@ -726,6 +838,7 @@ def main() -> int:
                               "Rodar 'graphify update .' na raiz e repetir esta checagem."))
     if (raiz / "docs").is_dir():  # abaixo do limiar (sem docs/) não se cobra doc por capacidade
         achados += checar_capacidades(raiz, todos, codigo, ctx)
+        achados += checar_simbolos(raiz, codigo, ctx)
 
     ignorar = tuple(c.strip().upper() for c in a.ignore.split(",") if c.strip())
     if ignorar:

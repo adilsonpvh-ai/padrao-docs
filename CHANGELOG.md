@@ -2,6 +2,17 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e versões em [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.4.0] - 2026-11-30
+
+### Adicionado
+- `CON006` função citada entre crases num doc descritivo (`calcularJuros()`) que não existe mais no grafo nem no código. Chamadas de biblioteca usadas no código não são acusadas.
+- `COB002` nós mais conectados do grafo (até 5, com 5+ conexões) que não aparecem no `overview.md` nem num ADR. Nomes genéricos (`init`, `main`, `render`...) e nomes repetidos em 3+ arquivos ficam de fora.
+- `GRF005` grafo gerado no HEAD, mas com código alterado e ainda não commitado.
+- Amostra de grafo real gerado pelo graphify (`tests/fixtures/grafo-real.json`), para os testes pegarem mudança de formato.
+
+### Medido antes de publicar
+- Em dois projetos reais (o maior com cerca de 3.300 nós no grafo): o falso positivo de `init()` repetido em cada página foi eliminado; restou um aviso plausível.
+
 ## [1.3.0] - 2026-11-30
 
 ### Adicionado

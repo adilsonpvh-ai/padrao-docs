@@ -183,7 +183,8 @@ Cada achado tem um código estável (`CAP001`, `MOD001`...). `--ignore` aceita c
 | Runbooks e ADR | data real ou "NÃO TESTADO", modelo copiado sem preencher, Risco e Rollback, `Status` válido, número repetido |
 | work/ e agente | "Armadilhas vigentes" curta, espelho de tarefas recente, `CLAUDE.md` importando `AGENTS.md` |
 | O que ficou de fora | banco, rotas, interface e auth sem doc; entrega sem runbook de release |
-| Com graphify | áreas do código que nenhum doc cita; grafo desatualizado |
+| Código × docs | função citada no doc que não existe mais no código (`calcularJuros()`) |
+| Com graphify | áreas do código que nenhum doc cita; funções centrais sem menção no overview ou em ADR; grafo desatualizado ou com código alterado sem commit |
 
 Código de saída: `0` sem erros, `1` com erros (ou avisos, com `--strict`), `2` uso inválido.
 
@@ -212,7 +213,7 @@ jobs:
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/adilsonpvh-ai/padrao-docs
-    rev: v1.3.0
+    rev: v1.4.0
     hooks:
       - id: padrao-docs
 ```

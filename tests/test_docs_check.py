@@ -502,6 +502,100 @@ class DocsCheckTest(unittest.TestCase):
         self.assertEqual(pastas.count("```") % 2, 0)
 
 
+    # --- 1.4.0: grafo real do graphify, funções citadas, nós centrais, árvore suja ----------
+
+    def copiar_grafo_real(self):
+        """Projeto + graph.json gerados pelo graphify 0.9 de verdade (tests/fixtures/grafo-real*)."""
+        origem = RAIZ_REPO / "tests" / "fixtures" / "grafo-real"
+        for p in origem.rglob("*"):
+            if p.is_file():
+                destino = self.raiz / p.relative_to(origem)
+                destino.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(p, destino)
+        return RAIZ_REPO / "tests" / "fixtures" / "grafo-real.json"
+
+    def rodar_com_grafo(self, grafo):
+        r = subprocess.run([sys.executable, str(SCRIPT), str(self.raiz), "--format", "json",
+                            "--graph", str(grafo)], capture_output=True, text=True, encoding="utf-8")
+        return r.returncode, json.loads(r.stdout)
+
+    def test_grafo_real_do_graphify_e_lido(self):
+        grafo = self.copiar_grafo_real()
+        codigo, dados = self.rodar_com_grafo(grafo)
+        self.assertNotIn("GRF001", self.codigos(dados))  # formato reconhecido
+        self.assertEqual(codigo, 0, self.achados(dados, "erro"))
+
+    def test_funcao_citada_que_sumiu(self):
+        grafo = self.copiar_grafo_real()
+        ov = self.raiz / "docs/architecture/overview.md"
+        ov.write_text(ov.read_text(encoding="utf-8") +
+                      "Juros: `calcularJuros()`; emissão: `Fatura.total()`; multa: `calcularMulta()`.\n"
+                      "Não recriar `gerarBoleto()`.\n", encoding="utf-8")
+        _, dados = self.rodar_com_grafo(grafo)
+        con6 = [a["problema"] for a in dados["achados"] if a["codigo"] == "CON006"]
+        self.assertEqual(con6, ["Função citada não existe no código: calcularMulta()"])
+
+    def test_funcao_de_biblioteca_usada_no_codigo_nao_e_acusada(self):
+        arqs = conforme()
+        arqs["src/tela.tsx"] = "import { useState } from 'react'\nexport function Tela() { useState(0) }\n"
+        arqs["docs/00-getting-started/setup.md"] = "O estado usa `useState()`.\nlinha\n"
+        escrever(self.raiz, arqs)
+        _, dados = self.rodar()
+        self.assertNotIn("CON006", self.codigos(dados))
+
+    def test_no_central_sem_mencao(self):
+        arqs = conforme()
+        nos = [{"id": "hub", "label": "processarPagamento()", "file_type": "code",
+                "source_file": "src/pagamento/nucleo.ts"}]
+        nos += [{"id": f"f{i}", "label": f"f{i}()", "file_type": "code", "source_file": "src/x.ts"}
+                for i in range(6)]
+        links = [{"source": f"f{i}", "target": "hub", "relation": "calls"} for i in range(6)]
+        arqs["graphify-out/graph.json"] = json.dumps({"nodes": nos, "links": links})
+        escrever(self.raiz, arqs)
+        _, dados = self.rodar()
+        self.assertTrue(any(a["codigo"] == "COB002" and "processarPagamento" in a["problema"]
+                            for a in dados["achados"]), dados["achados"])
+        ov = self.raiz / "docs/architecture/overview.md"
+        ov.write_text(ov.read_text(encoding="utf-8") + "Núcleo: processarPagamento.\n", encoding="utf-8")
+        _, dados = self.rodar()
+        self.assertNotIn("COB002", self.codigos(dados))
+
+    def test_no_central_generico_ou_repetido_nao_conta(self):
+        # caso real: init() em cada página do frontend, com 30+ conexões cada
+        arqs = conforme()
+        nos, links = [], []
+        for p in range(3):
+            nos.append({"id": f"init{p}", "label": "init()", "file_type": "code",
+                        "source_file": f"web/pages/p{p}.js"})
+            nos.append({"id": f"montar{p}", "label": "montarTela()", "file_type": "code",
+                        "source_file": f"web/pages/p{p}.js"})
+            for i in range(6):
+                nos.append({"id": f"x{p}{i}", "label": f"x{p}{i}()", "file_type": "code",
+                            "source_file": f"web/pages/p{p}.js"})
+                links += [{"source": f"x{p}{i}", "target": f"init{p}"},
+                          {"source": f"x{p}{i}", "target": f"montar{p}"}]
+        arqs["graphify-out/graph.json"] = json.dumps({"nodes": nos, "links": links})
+        escrever(self.raiz, arqs)
+        _, dados = self.rodar()
+        self.assertNotIn("COB002", self.codigos(dados), dados["achados"])
+
+    def test_grafo_do_head_com_codigo_alterado(self):
+        arqs = conforme()
+        arqs["src/app.py"] = "x = 1\n"
+        escrever(self.raiz, arqs)
+        git(self.raiz, "add", "-A")
+        git(self.raiz, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "init")
+        head = subprocess.run(["git", "-C", str(self.raiz), "rev-parse", "HEAD"], capture_output=True,
+                              text=True).stdout.strip()
+        grafo = self.tmp / "graph.json"
+        grafo.write_text(json.dumps({"nodes": [], "links": [], "built_at_commit": head}), encoding="utf-8")
+        _, dados = self.rodar_com_grafo(grafo)
+        self.assertNotIn("GRF005", self.codigos(dados))
+        (self.raiz / "src/app.py").write_text("x = 2\n", encoding="utf-8")
+        _, dados = self.rodar_com_grafo(grafo)
+        self.assertIn("GRF005", self.codigos(dados))
+
+
 RAIZ_REPO = SCRIPT.parents[3]
 
 

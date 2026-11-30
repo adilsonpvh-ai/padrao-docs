@@ -1,6 +1,6 @@
 # PADRÃO GLOBAL DE DOCUMENTAÇÃO docs/
 
-Versão: 1.3.0 · Revisão: 2026-11-30 · Licença: MIT  
+Versão: 1.4.0 · Revisão: 2026-11-30 · Licença: MIT  
 Vale para qualquer tipo de software e qualquer ambiente de execução.  
 Este arquivo é a especificação. Ele não altera nenhum projeto.  
 É a fonte única do padrão: as instruções do agente (AGENTS.md, CLAUDE.md) só apontam para cá  
@@ -664,7 +664,9 @@ Códigos (estáveis; mudar um código é mudança incompatível)
   ADR001-004 ADR: sem Status / número repetido / Status fora da lista / data do modelo
   WRK001-003 work/: cabeçalho / Armadilhas acima de 30 linhas / espelho com mais de 30 dias
   AGT001-003 instrução do agente (inclui CLAUDE.md sem @AGENTS.md)
-  CAP001/CAP002 capacidade ou entrega sem doc · GRF001-004 grafo · COB001 área sem doc
+  CAP001/CAP002 capacidade ou entrega sem doc · CON006 função citada que não existe
+  GRF001-005 grafo (inclui código alterado sem commit) · COB001 área sem doc
+  COB002 nó central do grafo sem menção no overview nem em ADR
 
 O que ele confere
   Estrutura    núcleo presente (sem docs/ é só aviso: pode estar abaixo do limiar); nada
@@ -696,8 +698,13 @@ O que ele confere
                  package.json sem "private": true), *.tf ou platformio.ini sem runbook de
                  release.
     Cobertura    com o grafo: comunidade de código com 15 ou mais nós que nenhum doc cita
-                 vira aviso ("área sem doc").
-    Grafo velho  built_at_commit diferente do HEAD; grafo sem nenhum doc de docs/.
+                 vira aviso ("área sem doc"); os até 5 nós mais conectados (5+ conexões,
+                 sem nomes genéricos nem repetidos em 3+ arquivos) precisam aparecer no
+                 overview ou num ADR.
+    Símbolos     função citada entre crases num doc [D] (`calcularJuros()`) que não está no
+                 grafo nem no texto do código. Funciona sem o grafo, só fica mais preciso.
+    Grafo velho  built_at_commit diferente do HEAD; grafo do HEAD com código alterado sem
+                 commit; grafo sem nenhum doc de docs/.
 
 Limites conhecidos
   - A detecção de capacidade é por caminho e import (heurística): confirme cada aviso.
@@ -712,7 +719,7 @@ Em CI (GitHub Actions), sem copiar o script:
     - uses: adilsonpvh-ai/padrao-docs@v1   # opcional: with: { strict: "true", ignore: "COB" }
 Com pre-commit (.pre-commit-config.yaml):
     - repo: https://github.com/adilsonpvh-ai/padrao-docs
-      rev: v1.3.0
+      rev: v1.4.0
       hooks: [{ id: padrao-docs }]
 ```
 
