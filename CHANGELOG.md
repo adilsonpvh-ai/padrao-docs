@@ -2,6 +2,25 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e versões em [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.2.0] - 2026-11-30
+
+### Adicionado
+O verificador passou a conferir regras do padrão que antes só estavam no texto:
+- `CON004` overview sem a seção "Onde roda" (seção 5).
+- `CON005` caminho citado entre crases que não existe mais (só caminhos cuja pasta de topo existe no repositório).
+- `RBK002` cabeçalho de runbook copiado sem preencher ou "Testado em" sem data válida; `RBK003` runbook sem `Risco:` ou `## Rollback`.
+- `ADR003` Status fora da lista; `ADR004` data do modelo não preenchida.
+- `IDX006` n/a sem motivo; `IDX007` pendente sem tarefa; `IDX008` INDEX com mais de 80 linhas.
+- `WRK002` "Armadilhas vigentes" acima de 30 linhas; `WRK003` espelho de tarefas com mais de 30 dias.
+- `MOD003` INDEX de módulo sem `Escopo:`/`Código:` ou acima de 25 linhas.
+- `NOM001` nome de doc com acento, maiúscula, espaço ou `_`; `NOM002` `.gitkeep` em `docs/`.
+- `AGT003` CLAUDE.md e AGENTS.md juntos sem a linha `@AGENTS.md`.
+- Links em estilo referência (`[nome]: ./caminho.md`) entram na checagem de link quebrado.
+- Testes para regras antigas que só tinham caso negativo (IDX003, IDX004, IDX005, CON001, WRK001, AGT001, AGT002).
+
+### Mudou
+- As checagens novas ficam em funções pequenas por tema, fora de `checar_docs`.
+
 ## [1.1.0] - 2026-11-30
 
 ### Adicionado

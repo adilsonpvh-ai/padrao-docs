@@ -1,6 +1,6 @@
 # PADRÃO GLOBAL DE DOCUMENTAÇÃO docs/
 
-Versão: 1.1.0 · Revisão: 2026-11-30 · Licença: MIT  
+Versão: 1.2.0 · Revisão: 2026-11-30 · Licença: MIT  
 Vale para qualquer tipo de software e qualquer ambiente de execução.  
 Este arquivo é a especificação. Ele não altera nenhum projeto.  
 É a fonte única do padrão: as instruções do agente (AGENTS.md, CLAUDE.md) só apontam para cá  
@@ -807,26 +807,39 @@ Uso
 
 Códigos (estáveis; mudar um código é mudança incompatível)
   EST001 sem docs/ · NUC001 núcleo ausente · MIG001/MIG002 nome numerado / referência antiga
-  MOD001/MOD002 módulo com nome antigo / sem INDEX · IDX001-005 INDEX · CON001 esqueleto
-  CON002 link quebrado · CON003 "> Fonte:" inexistente · RBK001 runbook sem "Testado em"
-  ADR001/ADR002 sem Status / número repetido · WRK001 cabeçalho de tasks/memory
-  AGT001/AGT002 instrução do agente · CAP001/CAP002 capacidade ou entrega sem doc
-  GRF001-004 grafo · COB001 área do código sem doc
+  MOD001/MOD002/MOD003 módulo: nome antigo / sem INDEX / INDEX fora do modelo 7.4
+  IDX001-008 INDEX (situação, doc fora do índice, n/a sem motivo, pendente sem tarefa,
+    mais de 80 linhas) · NOM001/NOM002 nome de doc fora do padrão / .gitkeep
+  CON001 esqueleto · CON002 link quebrado · CON003 "> Fonte:" inexistente
+  CON004 overview sem "Onde roda" · CON005 caminho entre crases que não existe
+  RBK001/RBK002/RBK003 runbook: sem "Testado em" / modelo não preenchido ou data inválida /
+    sem Risco ou Rollback
+  ADR001-004 ADR: sem Status / número repetido / Status fora da lista / data do modelo
+  WRK001-003 work/: cabeçalho / Armadilhas acima de 30 linhas / espelho com mais de 30 dias
+  AGT001-003 instrução do agente (inclui CLAUDE.md sem @AGENTS.md)
+  CAP001/CAP002 capacidade ou entrega sem doc · GRF001-004 grafo · COB001 área sem doc
 
 O que ele confere
   Estrutura    núcleo presente (sem docs/ é só aviso: pode estar abaixo do limiar); nada
                numerado em docs/; módulo com INDEX.md e nomes da raiz. Arquivos ainda não
                commitados também entram.
   INDEX        situação de cada linha (ok sem arquivo e n/a com arquivo são erro); doc fora
-               do INDEX; INDEX fora do modelo 7.1.
+               do INDEX; INDEX fora do modelo 7.1; n/a sem motivo; pendente sem tarefa;
+               mais de 80 linhas.
   Conteúdo     esqueleto (menos de 2 linhas úteis, TODO, TBD, "lorem ipsum"); link relativo
-               quebrado; "> Fonte:" apontando para caminho que não existe (doc [D] velho).
-  Runbooks     cabeçalho "Testado em" ou "NÃO TESTADO".
-  ADR          linha Status; número repetido.
-  work/        cabeçalhos de tasks.md e memory.md.
+               quebrado (inclusive [ref]: caminho); "> Fonte:" ou caminho entre crases que
+               não existe mais; overview sem "Onde roda"; nome de doc fora da regra 4;
+               .gitkeep.
+  Runbooks     "Testado em" com data AAAA-MM-DD ou "NÃO TESTADO" (o cabeçalho do modelo
+               copiado sem escolher é erro); Risco e Rollback presentes.
+  ADR          linha Status com valor da lista; data preenchida; número repetido.
+  work/        cabeçalhos de tasks.md e memory.md; "Armadilhas vigentes" até 30 linhas;
+               espelho de tarefas com até 30 dias.
+  Módulos      INDEX do módulo com Escopo e Código, até 25 linhas.
   Migração     referência a nome antigo numerado em qualquer arquivo (ignora o ADR 0001, os
                planos datados e o diário).
-  Agente       AGENTS.md/CLAUDE.md apontando para docs/INDEX.md.
+  Agente       AGENTS.md/CLAUDE.md apontando para docs/INDEX.md; com os dois, o CLAUDE.md
+               importa o AGENTS.md (@AGENTS.md).
   O que ficou de fora:
     Capacidades  detecta no código banco e migrações, rotas e contratos, interface e
                  autenticação (por pasta típica ou por linha de import), e exige o doc da
@@ -852,7 +865,7 @@ Em CI (GitHub Actions), sem copiar o script:
     - uses: adilsonpvh-ai/padrao-docs@v1   # opcional: with: { strict: "true", ignore: "COB" }
 Com pre-commit (.pre-commit-config.yaml):
     - repo: https://github.com/adilsonpvh-ai/padrao-docs
-      rev: v1.1.0
+      rev: v1.2.0
       hooks: [{ id: padrao-docs }]
 ```
 

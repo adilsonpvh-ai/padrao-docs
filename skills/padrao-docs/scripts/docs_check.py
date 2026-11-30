@@ -24,6 +24,7 @@ import subprocess
 import sys
 from collections import Counter, defaultdict
 from dataclasses import dataclass, asdict
+from datetime import date
 from itertools import islice
 from pathlib import Path
 
@@ -64,7 +65,7 @@ SINAIS_RELEASE = ["Dockerfile", "docker-compose.yml", "compose.yaml", "vercel.js
                   "*.csproj", "*.tf", "platformio.ini"]
 
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 # Código estável por checagem: serve para --ignore, para CI e para tradução futura.
 # (regra, início do texto do problema) -> código. Mudar um código é mudança incompatível.
@@ -97,6 +98,23 @@ CODIGOS = [
     ("graphify", "Nenhum doc de docs/", "GRF003"),
     ("graphify", "Sem grafo", "GRF004"),
     ("cobertura", "Área do código", "COB001"),
+    # 1.2.0
+    ("regra 3", "n/a sem motivo", "IDX006"),
+    ("regra 3", "pendente sem tarefa", "IDX007"),
+    ("modelo 7.1", "INDEX com", "IDX008"),
+    ("seção 5", "overview sem", "CON004"),
+    ("regra 2", "Caminho citado não existe", "CON005"),
+    ("regra 3", ".gitkeep", "NOM002"),
+    ("regra 4", "Nome fora do padrão", "NOM001"),
+    ("regra 6", "Cabeçalho do modelo copiado", "RBK002"),
+    ("regra 6", "'Testado em' sem data", "RBK002"),
+    ("modelo 7.3", "Runbook sem", "RBK003"),
+    ("modelo 7.2", "Status fora da lista", "ADR003"),
+    ("modelo 7.2", "Data do modelo", "ADR004"),
+    ("seção 9", "'Armadilhas vigentes' com", "WRK002"),
+    ("seção 9", "Espelho de tarefas", "WRK003"),
+    ("modelo 7.4", "INDEX de módulo", "MOD003"),
+    ("seção 11", "CLAUDE.md não importa", "AGT003"),
 ]
 
 
@@ -298,7 +316,10 @@ def checar_docs(raiz: Path, todos: list[str]) -> tuple[list[Achado], dict]:
                             "não apague conteúdo real só por ser curto."))
         sem_codigo = re.sub(r"```.*?```|`[^`\n]*`", "", t, flags=re.S)  # exemplo em bloco não é link
         base = posixpath.dirname(rel)
-        for alvo in re.findall(r"\]\(\s*<?([^)#\s>]+)>?(?:#[^)]*)?\)", sem_codigo):
+        alvos = re.findall(r"\]\(\s*<?([^)#\s>]+)>?(?:#[^)]*)?\)", sem_codigo)
+        # link em estilo referência:  [nome]: ./caminho.md
+        alvos += re.findall(r"^\s{0,3}\[[^\]]+\]:\s*<?([^\s#>]+)", sem_codigo, re.M)
+        for alvo in alvos:
             if reais.existe(alvo, base) is False:
                 A.append(Achado("erro", "links", rel, f"Link relativo quebrado: {alvo}",
                                 "Corrigir o caminho (maiúsculas contam; na migração os arquivos "
@@ -368,7 +389,191 @@ def checar_docs(raiz: Path, todos: list[str]) -> tuple[list[Achado], dict]:
             if RE_NUMERADO.search(l) and not re.search(r"antig[oa]s?\b", l, re.I):
                 A.append(Achado("erro", "migração", rel, "Referência ao nome antigo numerado.",
                                 "Trocar pelo caminho novo (mapa da seção 10).", linha=i))
+    A += checar_index_extra(idx_txt)
+    A += checar_conteudo_extra(raiz, docs, mds, reais)
+    A += checar_runbooks_extra(raiz, docs)
+    A += checar_adr_extra(raiz, docs)
+    A += checar_work_e_modulos(raiz, docs)
+    A += checar_agente_extra(raiz)
     return A, ctx
+
+
+# --- Checagens da 1.2.0: cada função cobre um tema e só lê ----------------------------------
+
+DATA = r"\d{4}-\d{2}-\d{2}"
+STATUS_ADR = re.compile(r"propost|aceit|accept|depreciad|deprecat|substitu|supersed|rejeit|reject", re.I)
+MAX_INDEX = 80          # "1 página": acima disso o INDEX deixou de ser roteador
+MAX_ARMADILHAS = 30     # seção 9: "Armadilhas vigentes" curado, até 30 linhas
+MAX_INDEX_MODULO = 25   # modelo 7.4
+DIAS_ESPELHO = 30       # espelho de tasks.md mais velho que isso não reflete o gerenciador
+# .env fica de fora: é local e ignorado pelo Git de propósito
+EXT_CAMINHO = {e.lstrip(".") for e in EXT_CODIGO} | {"md", "json", "yml", "yaml", "toml", "conf"}
+RE_CITA_AUSENTE = re.compile(r"antig[oa]s?\b|n[ãa]o\s+(re)?cri|n[ãa]o\s+existe|removid|apagad|"
+                             r"exclu[ií]d|legado|substitu[ií]d|renomead|criar\b|será\s+criad", re.I)
+
+
+def linha_de(texto: str, padrao: str) -> int | None:
+    m = re.search(padrao, texto, re.M)
+    return texto.count("\n", 0, m.start()) + 1 if m else None
+
+
+def checar_index_extra(idx_txt: str) -> list[Achado]:
+    """n/a sem motivo, pendente sem tarefa e INDEX que deixou de caber numa página."""
+    A: list[Achado] = []
+    for i, l in enumerate(idx_txt.splitlines(), 1):
+        if not l.strip().startswith("|"):
+            continue
+        sit = l.strip().strip("|").split("|")[-1].strip()
+        if re.fullmatch(r"n/a\s*:?\s*", sit, re.I):
+            A.append(Achado("aviso", "regra 3", "docs/INDEX.md", "n/a sem motivo.",
+                            "Escrever o motivo: 'n/a: sem banco próprio'.", linha=i))
+        elif re.fullmatch(r"pendente\s*", sit, re.I):
+            A.append(Achado("aviso", "regra 3", "docs/INDEX.md", "pendente sem tarefa.",
+                            "Citar a tarefa: 'pendente (T-12)'.", linha=i))
+    total = len(idx_txt.splitlines())
+    if total > MAX_INDEX:
+        A.append(Achado("aviso", "modelo 7.1", "docs/INDEX.md",
+                        f"INDEX com {total} linhas (mais de {MAX_INDEX}).",
+                        "Manter só o roteador; detalhe vai para o doc do tema."))
+    return A
+
+
+def checar_conteudo_extra(raiz: Path, docs: Path, mds: list, reais: Caminhos) -> list[Achado]:
+    """Onde roda no overview, caminho entre crases que sumiu, nomes de arquivo e .gitkeep."""
+    A: list[Achado] = []
+    ov = docs / "architecture" / "overview.md"
+    if ov.exists() and not re.search(r"onde roda", ler(ov), re.I):
+        A.append(Achado("aviso", "seção 5", "docs/architecture/overview.md",
+                        "overview sem a seção 'Onde roda'.",
+                        "Acrescentar a tabela da seção 5 (componente, onde roda, ambientes, dados)."))
+    pastas_topo = {a.split("/")[0] for a in reais.arqs if "/" in a}
+    for p in mds:
+        rel = p.relative_to(raiz).as_posix()
+        if rel.startswith(("docs/superpowers/", "docs/architecture/adr/", "docs/work/")) or \
+                "/work/" in rel:
+            continue  # histórico e trabalho vivo: citam arquivo antigo ou que ainda vai nascer
+        t = ler(p)
+        linhas = t.splitlines()
+        for m in re.finditer(r"`([^`\s<>*{}$]+)`", t):
+            c = m.group(1).strip("./")
+            if ("/" not in c or "://" in c or c.split("/")[0] not in pastas_topo
+                    or c.rsplit(".", 1)[-1].lower() not in EXT_CAMINHO):
+                continue  # só caminho com pasta que existe no repo e extensão conhecida
+            n = t.count("\n", 0, m.start()) + 1
+            if RE_CITA_AUSENTE.search(linhas[n - 1] if n <= len(linhas) else ""):
+                continue  # "não recriar `docs/X.md`": cita de propósito o que não existe
+            # o Git não lista arquivo ignorado (.env.local, build): confere também o disco
+            if reais.existe(c) is False and not (raiz / c).exists():
+                A.append(Achado("aviso", "regra 2", rel, f"Caminho citado não existe: {c}",
+                                "Atualizar o doc: o arquivo foi movido ou apagado.", linha=n))
+    for p in docs.rglob("*"):
+        if not p.is_file():
+            continue
+        rel = p.relative_to(raiz).as_posix()
+        if p.name == ".gitkeep":
+            A.append(Achado("aviso", "regra 3", rel, ".gitkeep em docs/.",
+                            "Remover: a pasta nasce com o primeiro arquivo real."))
+        elif (p.suffix == ".md" and p.name not in ("INDEX.md", "README.md")
+              and not p.name.startswith("_") and not rel.startswith("docs/superpowers/")
+              and re.search(r"[^a-z0-9.\-]", p.stem)):
+            A.append(Achado("aviso", "regra 4", rel, "Nome fora do padrão (acento, maiúscula, espaço ou _).",
+                            "Renomear em kebab-case minúsculo, sem acento."))
+    return A
+
+
+def checar_runbooks_extra(raiz: Path, docs: Path) -> list[Achado]:
+    """Cabeçalho do modelo 7.3 copiado sem preencher, data inválida, falta de Risco e Rollback."""
+    A: list[Achado] = []
+    rb = docs / "operations" / "runbooks"
+    for p in sorted(rb.glob("*.md")) if rb.is_dir() else []:
+        if p.name.startswith("_"):
+            continue
+        rel, t = p.relative_to(raiz).as_posix(), ler(p)
+        m = re.search(r"^.*Testado em:\s*(.*)$", t, re.M)
+        if m:
+            valor, n = m.group(1).strip(), linha_de(t, r"Testado em:")
+            if "AAAA" in valor or ("|" in valor and "NÃO TESTADO" in valor.upper()):
+                A.append(Achado("erro", "regra 6", rel, "Cabeçalho do modelo copiado sem preencher.",
+                                "Escolher um: 'Testado em: 2026-11-30' ou 'NÃO TESTADO'.", linha=n))
+            elif not re.match(DATA, valor) and "NÃO TESTADO" not in valor.upper():
+                A.append(Achado("erro", "regra 6", rel, f"'Testado em' sem data válida: {valor[:30]}",
+                                "Usar AAAA-MM-DD da execução real, ou 'NÃO TESTADO'.", linha=n))
+        # incidentes.md é "Como responder" + "Registro", não um procedimento com rollback
+        faltam = [] if p.name == "incidentes.md" else [
+            n for n, rx in (("Risco:", r"Risco\s*:"), ("## Rollback", r"^#+\s*Rollback"))
+            if not re.search(rx, t, re.M | re.I)]
+        if faltam:
+            A.append(Achado("aviso", "modelo 7.3", rel, f"Runbook sem {' e '.join(faltam)}.",
+                            "Completar pelo modelo 7.3."))
+    return A
+
+
+def checar_adr_extra(raiz: Path, docs: Path) -> list[Achado]:
+    """Status fora da lista e data do modelo não preenchida (o 0000-template é ignorado)."""
+    A: list[Achado] = []
+    adr = docs / "architecture" / "adr"
+    for p in sorted(adr.glob("[0-9][0-9][0-9][0-9]-*.md")) if adr.is_dir() else []:
+        if p.name.startswith("0000-"):
+            continue
+        rel, t = p.relative_to(raiz).as_posix(), ler(p)
+        m = re.search(r"^[\s>*_#-]*Status\b[\s*_]*:?\s*(.*)$", t, re.M | re.I)
+        valor = (m.group(1) if m else "").strip(" *_")
+        if m and not valor:  # estilo MADR: valor na linha seguinte
+            resto = t[m.end():].lstrip("\n")
+            valor = resto.splitlines()[0] if resto else ""
+        if m and not STATUS_ADR.search(valor):
+            A.append(Achado("aviso", "modelo 7.2", rel, f"Status fora da lista: {valor[:30] or '(vazio)'}",
+                            "Usar Proposto, Aceito, Depreciado ou Substituído por NNNN.",
+                            linha=linha_de(t, r"Status")))
+        if re.search(r"^[\s>*_-]*Data\b[\s*_]*:.*AAAA", t, re.M | re.I):
+            A.append(Achado("aviso", "modelo 7.2", rel, "Data do modelo não preenchida.",
+                            "Preencher com a data da decisão (AAAA-MM-DD).", linha=linha_de(t, r"AAAA")))
+    return A
+
+
+def checar_work_e_modulos(raiz: Path, docs: Path) -> list[Achado]:
+    """Armadilhas acima do teto, espelho de tasks velho e INDEX de módulo fora do modelo 7.4."""
+    A: list[Achado] = []
+    mem = ler(docs / "work" / "memory.md")
+    m = re.search(r"^##\s*Armadilhas vigentes\s*$(.*?)(?=^##\s|\Z)", mem, re.M | re.S)
+    if m:
+        n = sum(1 for l in m.group(1).splitlines() if l.strip())
+        if n > MAX_ARMADILHAS:
+            A.append(Achado("aviso", "seção 9", "docs/work/memory.md",
+                            f"'Armadilhas vigentes' com {n} linhas (máximo {MAX_ARMADILHAS}).",
+                            "Curar: o que não é armadilha atual vai para o Diário."))
+    tasks = ler(docs / "work" / "tasks.md")
+    m = re.search(rf"^>\s*Espelho de.*?({DATA})", tasks, re.M)
+    if m:
+        try:
+            idade = (date.today() - date.fromisoformat(m.group(1))).days
+        except ValueError:
+            idade = 0
+        if idade > DIAS_ESPELHO:
+            A.append(Achado("aviso", "seção 9", "docs/work/tasks.md",
+                            f"Espelho de tarefas gerado há {idade} dias.",
+                            "Regenerar a partir do gerenciador de tarefas."))
+    mods = docs / "modules"
+    for idx in sorted(mods.glob("*/INDEX.md")) if mods.is_dir() else []:
+        rel, t = idx.relative_to(raiz).as_posix(), ler(idx)
+        faltam = [c for c in ("Escopo:", "Código:") if c.lower() not in t.lower()]
+        if faltam:
+            A.append(Achado("aviso", "modelo 7.4", rel, f"INDEX de módulo sem {' e '.join(faltam)}",
+                            "Seguir o modelo 7.4."))
+        if len(t.splitlines()) > MAX_INDEX_MODULO:
+            A.append(Achado("aviso", "modelo 7.4", rel,
+                            f"INDEX de módulo com mais de {MAX_INDEX_MODULO} linhas.",
+                            "Manter só escopo, código, herança, arquivos próprios e conflito."))
+    return A
+
+
+def checar_agente_extra(raiz: Path) -> list[Achado]:
+    """Com CLAUDE.md e AGENTS.md juntos, o Claude Code só lê o AGENTS.md se ele for importado."""
+    if (raiz / "CLAUDE.md").exists() and (raiz / "AGENTS.md").exists():
+        if not re.search(r"^\s*@AGENTS\.md\b", ler(raiz / "CLAUDE.md"), re.M):
+            return [Achado("aviso", "seção 11", "CLAUDE.md", "CLAUDE.md não importa o AGENTS.md.",
+                           "Acrescentar a linha '@AGENTS.md' no CLAUDE.md.")]
+    return []
 
 
 def detectar_capacidades(raiz: Path, codigo: list[str]) -> dict[str, tuple[list[str], bool]]:

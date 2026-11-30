@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "skills" / "padrao-docs" / "scripts" / "docs_check.py"
@@ -49,7 +50,7 @@ def conforme() -> dict:
         "docs/README.md": "# Docs\n[Comece aqui](INDEX.md)\n",
         "docs/00-getting-started/onboarding.md": LINHAS,
         "docs/00-getting-started/setup.md": LINHAS,
-        "docs/architecture/overview.md": LINHAS,
+        "docs/architecture/overview.md": "## Onde roda\n| Componente | Onde roda |\n|---|---|\n| app | servidor |\n",
         "docs/architecture/adr/0000-template.md": "# NNNN\nStatus: Proposto\nx\ny\n",
         "docs/operations/quality.md": LINHAS,
         "docs/work/memory.md": "## Armadilhas vigentes\na\nb\nc\n",
@@ -355,6 +356,114 @@ class DocsCheckTest(unittest.TestCase):
         escrever(self.raiz, {"graphify-out/graph.json": json.dumps({"nodes": nos, "links": []})})
         _, dados = self.rodar()
         self.assertTrue(any(a["codigo"] == "COB001" for a in dados["achados"]), dados["achados"])
+
+
+    # --- 1.2.0: regras do padrão que o verificador passou a conferir -------------------------
+
+    def codigos(self, dados):
+        return {a["codigo"] for a in dados["achados"]}
+
+    def test_onda2_violacoes_plantadas(self):
+        arqs = conforme()
+        arqs.update({
+            "src/billing/fatura.ts": "export const x = 1\n",
+            "docs/INDEX.md": INDEX_OK + "| dados | architecture/banco-de-dados.md | n/a |\n"
+                                        "| contrato | architecture/trd.md | pendente |\n"
+                             + "linha de enchimento\n" * 80,
+            "docs/architecture/overview.md": "Visão geral sem a tabela.\nVer `src/billing/sumiu.ts` e "
+                                             "`src/billing/fatura.ts`.\n",
+            "docs/architecture/Restauração_BD.md": LINHAS,
+            "docs/product/.gitkeep": "",
+            "docs/operations/runbooks/release.md": "> Testado em: AAAA-MM-DD | NÃO TESTADO\na\nb\n",
+            "docs/operations/runbooks/backup-restore.md": "> Testado em: nunca\nRisco: altera\n## Rollback\nx\n",
+            "docs/architecture/adr/0001-x.md": "# 1\nStatus: Banana\nData: AAAA-MM-DD\nx\n",
+            "docs/work/memory.md": "## Armadilhas vigentes\n" + "armadilha\n" * 31 + "## Diário\nx\n",
+            "docs/work/tasks.md": "> Espelho de Task Master, gerado em 2020-01-01. Não editar aqui.\na\nb\n",
+            "docs/modules/hotel/INDEX.md": "# Módulo hotel\n" + "linha\n" * 30,
+            "CLAUDE.md": "Regras do projeto, sem importar o AGENTS.md.\n",
+        })
+        escrever(self.raiz, arqs)
+        _, dados = self.rodar()
+        esperados = {"IDX006", "IDX007", "IDX008", "CON004", "CON005", "NOM001", "NOM002",
+                     "RBK002", "RBK003", "ADR003", "ADR004", "WRK002", "WRK003", "MOD003", "AGT003"}
+        self.assertFalse(esperados - self.codigos(dados), sorted(esperados - self.codigos(dados)))
+        cam = [a for a in dados["achados"] if a["codigo"] == "CON005"]
+        self.assertEqual([a["problema"] for a in cam], ["Caminho citado não existe: src/billing/sumiu.ts"])
+        rbk2 = sorted(a["arquivo"] for a in dados["achados"] if a["codigo"] == "RBK002")
+        self.assertEqual(rbk2, ["docs/operations/runbooks/backup-restore.md",
+                                "docs/operations/runbooks/release.md"])
+
+    def test_onda2_sem_falso_positivo(self):
+        arqs = conforme()
+        arqs.update({
+            "docs/INDEX.md": INDEX_OK + "| contrato | architecture/trd.md | pendente (T-3) |\n",
+            "docs/architecture/overview.md": "## Onde roda\nVer `pkg/externo/x.go` (outro repo) e "
+                                             "`docs/INDEX.md`.\n",
+            "docs/architecture/adr/0001-a.md": "# 1\n## Status\nAceito\nData: 2026-01-02\n",
+            "docs/architecture/adr/0002-b.md": "# 2\n- **Status:** substituído por 0003\nx\n",
+            "docs/operations/runbooks/release.md": "> EXECUÇÃO HUMANA · Risco: altera\n"
+                                                   "> Testado em: 2026-11-01\n## Passos\n1. x\n## Rollback\ny\n",
+            "docs/work/tasks.md": f"> Espelho de Issues, gerado em {date.today().isoformat()}. Não editar.\na\n",
+            "docs/modules/hotel/INDEX.md": "# Módulo hotel\nEscopo: reservas\nCódigo: src/hotel/**\n",
+            "CLAUDE.md": "@AGENTS.md\n",
+        })
+        arqs["docs/INDEX.md"] = arqs["docs/INDEX.md"].replace("n/a: script local", "ok")
+        escrever(self.raiz, arqs)
+        codigo, dados = self.rodar()
+        novos = {"IDX006", "IDX007", "IDX008", "CON004", "CON005", "NOM001", "NOM002", "RBK002",
+                 "RBK003", "ADR003", "ADR004", "WRK002", "WRK003", "MOD003", "AGT003"}
+        self.assertFalse(novos & self.codigos(dados), dados["achados"])
+        self.assertEqual(codigo, 0, self.achados(dados, "erro"))
+
+    def test_caminho_citado_sem_falso_positivo_de_campo(self):
+        # casos reais vistos em projetos: tarefa futura, menção proposital, .env ignorado, incidentes
+        arqs = conforme()
+        arqs.update({
+            "src/app.py": "x = 1\n",
+            ".gitignore": "src/.env\n",
+            "docs/work/tasks.md": "> Fonte: este arquivo.\nT-1 criar `src/novo.py`\nT-2 x\n",
+            "docs/00-getting-started/setup.md": "Não recriar `src/legado.py`.\nCopie para `src/.env`.\n"
+                                               "Rode `src/app.py`.\n",
+            "docs/operations/runbooks/incidentes.md": "> Testado em: NÃO TESTADO\n## Como responder\n"
+                                                      "x\n## Registro\ny\n",
+        })
+        escrever(self.raiz, arqs)
+        (self.raiz / "src/.env").write_text("SEGREDO=1\n", encoding="utf-8")
+        _, dados = self.rodar()
+        self.assertFalse({"CON005", "RBK003"} & self.codigos(dados), dados["achados"])
+
+    def test_link_em_estilo_referencia(self):
+        arqs = conforme()
+        arqs["docs/architecture/overview.md"] = ("## Onde roda\nVer [setup][s].\n\n"
+                                                 "[s]: ../00-getting-started/nao-existe.md\n")
+        escrever(self.raiz, arqs)
+        _, dados = self.rodar()
+        self.assertTrue(self.tem(dados, "links", "nao-existe.md"))
+
+    # --- regras antigas que não tinham teste positivo -----------------------------------------
+
+    def test_regras_antigas_cobertas(self):
+        arqs = conforme()
+        arqs.update({
+            "docs/architecture/solto.md": LINHAS,                         # IDX004
+            "docs/architecture/vazio.md": "# Título\nTODO\n",             # CON001
+            "docs/work/tasks.md": "sem cabeçalho\na\nb\n",                # WRK001
+        })
+        arqs["docs/INDEX.md"] = INDEX_OK + "| solto | architecture/vazio.md | talvez |\n"  # IDX003
+        escrever(self.raiz, arqs)
+        _, dados = self.rodar()
+        self.assertFalse({"IDX003", "IDX004", "CON001", "WRK001"} - self.codigos(dados), dados["achados"])
+
+    def test_index_antigo_e_instrucao_do_agente(self):
+        arqs = conforme()
+        arqs["docs/INDEX.md"] = "# Docs\n| Pasta | Conteúdo |\n|---|---|\n| product/ | prd.md |\n"
+        arqs["AGENTS.md"] = "Leia o README antes.\n"
+        escrever(self.raiz, arqs)
+        _, dados = self.rodar()
+        self.assertTrue({"IDX005", "AGT002"} <= self.codigos(dados), dados["achados"])
+        (self.raiz / "AGENTS.md").unlink()
+        _, dados = self.rodar()
+        self.assertIn("AGT001", self.codigos(dados))
 
 
 if __name__ == "__main__":

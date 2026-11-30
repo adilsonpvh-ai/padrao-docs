@@ -177,10 +177,11 @@ Cada achado tem um código estável (`CAP001`, `MOD001`...). `--ignore` aceita c
 
 | Confere | Exemplos |
 |---|---|
-| Estrutura | núcleo presente, nada numerado, módulos com `INDEX.md` |
-| INDEX | `ok` sem arquivo, `n/a` com arquivo, doc fora do índice |
-| Conteúdo | esqueleto, link quebrado, `> Fonte:` apontando para código que sumiu |
-| Runbooks e ADR | "Testado em" ou "NÃO TESTADO", linha `Status`, número repetido |
+| Estrutura | núcleo presente, nada numerado, módulos com `INDEX.md` no modelo, nomes de arquivo, `.gitkeep` |
+| INDEX | `ok` sem arquivo, `n/a` com arquivo ou sem motivo, `pendente` sem tarefa, doc fora do índice, índice longo demais |
+| Conteúdo | esqueleto, link quebrado, `> Fonte:` ou caminho entre crases que sumiu, overview sem "Onde roda" |
+| Runbooks e ADR | data real ou "NÃO TESTADO", modelo copiado sem preencher, Risco e Rollback, `Status` válido, número repetido |
+| work/ e agente | "Armadilhas vigentes" curta, espelho de tarefas recente, `CLAUDE.md` importando `AGENTS.md` |
 | O que ficou de fora | banco, rotas, interface e auth sem doc; entrega sem runbook de release |
 | Com graphify | áreas do código que nenhum doc cita; grafo desatualizado |
 
@@ -211,7 +212,7 @@ jobs:
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/adilsonpvh-ai/padrao-docs
-    rev: v1.1.0
+    rev: v1.2.0
     hooks:
       - id: padrao-docs
 ```
