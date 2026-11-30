@@ -1,6 +1,6 @@
 # PADRÃO GLOBAL DE DOCUMENTAÇÃO docs/
 
-Versão: 1.0.0 · Revisão: 2026-11-30 · Licença: MIT  
+Versão: 1.1.0 · Revisão: 2026-11-30 · Licença: MIT  
 Vale para qualquer tipo de software e qualquer ambiente de execução.  
 Este arquivo é a especificação. Ele não altera nenhum projeto.  
 É a fonte única do padrão: as instruções do agente (AGENTS.md, CLAUDE.md) só apontam para cá  
@@ -388,7 +388,7 @@ Regra 3 · Nada vazio
     numa seção "Proposta (aguardando aprovação)". Não invente política.
   - Achado de auditoria (falta .gitignore, state sem lock) sem política decidida vai para
     work/tasks.md e work/memory.md; o doc [N] do tema nasce quando houver a decisão.
-  - O verificador trata como esqueleto: menos de 3 linhas úteis, TODO, TBD ou "lorem ipsum".
+  - O verificador trata como esqueleto: menos de 2 linhas úteis, TODO, TBD ou "lorem ipsum".
     Doc curto e real (um plano de 2 linhas) não deve ser apagado: complete-o ou ignore o aviso.
   - Pastas diagramas/ e runbooks/ nascem com o primeiro arquivo real, sem .gitkeep. Modelo não
     é esqueleto: adr/0000-template.md é núcleo; runbooks/_template.md nasce com o primeiro
@@ -797,8 +797,21 @@ a checagem de cobertura.
 Uso
   1. Opcional: gere ou atualize o grafo incluindo os docs:  graphify update .
   2. Rode:  python <pasta-da-skill>/scripts/docs_check.py .
-     Opções: --graph <caminho do graph.json>  ·  --json (saída para CI ou agente)
-  3. Código de saída: 0 sem erros · 1 com erros · 2 uso inválido. Avisos não falham.
+     Opções:
+       --format text|json|github   github = anotações no PR (GitHub Actions); --json é atalho
+       --strict                    avisos também fazem sair com 1
+       --ignore COB,GRF004         ignora códigos ou prefixos de código
+       --graph <graph.json>        grafo fora do lugar padrão
+       --version
+  3. Código de saída: 0 sem erros · 1 com erros (ou avisos, em --strict) · 2 uso inválido.
+
+Códigos (estáveis; mudar um código é mudança incompatível)
+  EST001 sem docs/ · NUC001 núcleo ausente · MIG001/MIG002 nome numerado / referência antiga
+  MOD001/MOD002 módulo com nome antigo / sem INDEX · IDX001-005 INDEX · CON001 esqueleto
+  CON002 link quebrado · CON003 "> Fonte:" inexistente · RBK001 runbook sem "Testado em"
+  ADR001/ADR002 sem Status / número repetido · WRK001 cabeçalho de tasks/memory
+  AGT001/AGT002 instrução do agente · CAP001/CAP002 capacidade ou entrega sem doc
+  GRF001-004 grafo · COB001 área do código sem doc
 
 O que ele confere
   Estrutura    núcleo presente (sem docs/ é só aviso: pode estar abaixo do limiar); nada
@@ -806,7 +819,7 @@ O que ele confere
                commitados também entram.
   INDEX        situação de cada linha (ok sem arquivo e n/a com arquivo são erro); doc fora
                do INDEX; INDEX fora do modelo 7.1.
-  Conteúdo     esqueleto (menos de 3 linhas úteis, TODO, TBD, "a definir"); link relativo
+  Conteúdo     esqueleto (menos de 2 linhas úteis, TODO, TBD, "lorem ipsum"); link relativo
                quebrado; "> Fonte:" apontando para caminho que não existe (doc [D] velho).
   Runbooks     cabeçalho "Testado em" ou "NÃO TESTADO".
   ADR          linha Status; número repetido.
@@ -816,8 +829,9 @@ O que ele confere
   Agente       AGENTS.md/CLAUDE.md apontando para docs/INDEX.md.
   O que ficou de fora:
     Capacidades  detecta no código banco e migrações, rotas e contratos, interface e
-                 autenticação, e exige o doc da seção 3 (ou "pendente"). n/a no INDEX com a
-                 capacidade presente é erro.
+                 autenticação (por pasta típica ou por linha de import), e exige o doc da
+                 seção 3 (ou "pendente"). n/a no INDEX com evidência por pasta é erro; só por
+                 import, aviso. Sem docs/, não cobra.
     Entrega      Dockerfile, workflows, manifesto (Cargo, pyproject, go.mod, csproj,
                  package.json sem "private": true), *.tf ou platformio.ini sem runbook de
                  release.
@@ -833,7 +847,13 @@ Limites conhecidos
   - Projeto sem Git: a lista de arquivos vem da varredura de pastas, ignorando as pastas de
     build e dependências mais comuns.
 
-Em CI: python scripts/docs_check.py . --json  (falha o job quando há erro).
+Em CI (GitHub Actions), sem copiar o script:
+    - uses: actions/checkout@v7
+    - uses: adilsonpvh-ai/padrao-docs@v1   # opcional: with: { strict: "true", ignore: "COB" }
+Com pre-commit (.pre-commit-config.yaml):
+    - repo: https://github.com/adilsonpvh-ai/padrao-docs
+      rev: v1.1.0
+      hooks: [{ id: padrao-docs }]
 ```
 
 ## 17. INTEGRAÇÃO COM AS INSTRUÇÕES DO AGENTE

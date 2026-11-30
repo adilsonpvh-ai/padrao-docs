@@ -1,0 +1,40 @@
+name: padrao-docs
+description: Confere a pasta docs/ contra o padrão padrao-docs e anota os problemas no pull request.
+author: adilsonpvh-ai
+branding:
+  icon: check-square
+  color: green
+
+inputs:
+  path:
+    description: Raiz do repositório a conferir.
+    default: "."
+  strict:
+    description: "true faz avisos também falharem o job."
+    default: "false"
+  ignore:
+    description: Códigos ou prefixos a ignorar, separados por vírgula (ex. COB,GRF004).
+    default: ""
+  graph:
+    description: Caminho do graph.json do graphify (opcional).
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Verificar docs/
+      shell: bash
+      env:
+        PD_PATH: ${{ inputs.path }}
+        PD_STRICT: ${{ inputs.strict }}
+        PD_IGNORE: ${{ inputs.ignore }}
+        PD_GRAPH: ${{ inputs.graph }}
+      run: |
+        # entradas chegam por variável de ambiente, nunca interpoladas no comando
+        # no Windows, python3 pode ser o atalho da Microsoft Store, que não executa nada
+        if [ "$RUNNER_OS" = "Windows" ]; then PY=python; else PY="$(command -v python3 || command -v python)"; fi
+        args=("$PD_PATH" --format github)
+        [ "$PD_STRICT" = "true" ] && args+=(--strict)
+        [ -n "$PD_IGNORE" ] && args+=(--ignore "$PD_IGNORE")
+        [ -n "$PD_GRAPH" ] && args+=(--graph "$PD_GRAPH")
+        "$PY" "$GITHUB_ACTION_PATH/skills/padrao-docs/scripts/docs_check.py" "${args[@]}"

@@ -76,8 +76,14 @@ class DocsCheckTest(unittest.TestCase):
         return [a for a in dados.get("achados", []) if sev is None or a["sev"] == sev]
 
     def tem(self, dados, regra, trecho, sev="erro"):
-        return any(a["regra"] == regra and trecho in (a["arquivo"] + " " + a["problema"])
-                   for a in self.achados(dados, sev))
+        def texto(a):
+            onde = a["arquivo"] + (f":{a['linha']}" if a.get("linha") else "")
+            return onde + " " + a["problema"] + " " + a["codigo"]
+        return any(a["regra"] == regra and trecho in texto(a) for a in self.achados(dados, sev))
+
+    def rodar_cli(self, *args):
+        return subprocess.run([sys.executable, str(SCRIPT), str(self.raiz), *args],
+                              capture_output=True, text=True, encoding="utf-8")
 
     # --- projeto conforme e limiar -------------------------------------------------------
 
@@ -271,6 +277,84 @@ class DocsCheckTest(unittest.TestCase):
         escrever(self.raiz, arqs)
         codigo, dados = self.rodar()
         self.assertEqual(codigo, 0, self.achados(dados, "erro"))
+
+
+    # --- 1.1.0: códigos, opções de saída e bugs da análise de 2026-11-30 --------------------
+
+    def test_todo_achado_tem_codigo_conhecido(self):
+        arqs = conforme()
+        del arqs["docs/operations/quality.md"]
+        arqs.update({"docs/03-prd.md": LINHAS, "README.md": "veja docs/05-rules.md\n",
+                     "docs/operations/runbooks/backup-restore.md": "a\nb\nc\n"})
+        escrever(self.raiz, arqs)
+        _, dados = self.rodar()
+        codigos = [a["codigo"] for a in dados["achados"]]
+        self.assertTrue(codigos)
+        self.assertNotIn("OUT000", codigos)
+        mig = [a for a in dados["achados"] if a["codigo"] == "MIG002"]
+        self.assertEqual((mig[0]["arquivo"], mig[0]["linha"]), ("README.md", 1))
+
+    def test_strict_ignore_e_formato_github(self):
+        arqs = conforme()
+        arqs["docs/architecture/extra.md"] = LINHAS  # fora do INDEX: aviso IDX004
+        escrever(self.raiz, arqs)
+        self.assertEqual(self.rodar_cli().returncode, 0)
+        self.assertEqual(self.rodar_cli("--strict").returncode, 1)
+        self.assertEqual(self.rodar_cli("--strict", "--ignore", "idx").returncode, 0)
+        gh = self.rodar_cli("--format", "github").stdout
+        self.assertIn("::warning file=docs/architecture/extra.md,title=IDX004::", gh)
+
+    def test_versao_igual_em_todos_os_lugares(self):
+        raiz_repo = SCRIPT.parents[3]
+        v = subprocess.run([sys.executable, str(SCRIPT), "--version"], capture_output=True,
+                           text=True).stdout.split()[-1]
+        plugin = json.loads((raiz_repo / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))
+        market = json.loads((raiz_repo / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
+        spec = (SCRIPT.parents[1] / "references/padrao-docs.md").read_text(encoding="utf-8")
+        self.assertEqual(plugin["version"], v)
+        self.assertEqual(market["metadata"]["version"], v)
+        self.assertIn(f"Versão: {v}", spec)
+        self.assertIn(f"## [{v}]", (raiz_repo / "CHANGELOG.md").read_text(encoding="utf-8"))
+
+    def test_palavra_fora_de_import_nao_e_capacidade(self):
+        arqs = conforme()
+        arqs["tools/checar.py"] = ('import re\nPADRAO = r"prisma|express|react|jsonwebtoken"\n'
+                                   "# usamos postgres e react no outro projeto\n")
+        escrever(self.raiz, arqs)
+        _, dados = self.rodar()
+        self.assertFalse(any(a["codigo"] == "CAP001" for a in dados["achados"]), dados["achados"])
+
+    def test_import_real_ainda_detecta(self):
+        arqs = conforme()
+        arqs["src/servidor.ts"] = "import express from 'express'\nconst app = express()\n"
+        escrever(self.raiz, arqs)
+        _, dados = self.rodar()
+        self.assertTrue(self.tem(dados, "seção 3", "trd.md", sev="aviso"))
+
+    def test_com_grafo_ainda_ve_arquivo_que_o_grafo_nao_indexou(self):
+        arqs = conforme()
+        arqs["docs/INDEX.md"] = INDEX_OK + "| dados | architecture/banco-de-dados.md | n/a: sem banco |\n"
+        arqs["prisma/schema.prisma"] = "model X { id Int @id }\n"
+        arqs["graphify-out/graph.json"] = json.dumps({"nodes": [
+            {"id": "a", "label": "a", "file_type": "code", "source_file": "src/a.ts"}], "links": []})
+        escrever(self.raiz, arqs)
+        _, dados = self.rodar()
+        self.assertTrue(self.tem(dados, "seção 3", "banco-de-dados.md"), dados["achados"])
+
+    def test_sem_docs_nao_cobra_capacidade(self):
+        escrever(self.raiz, {"README.md": "x\n", "src/db.ts": "import { Pool } from 'pg'\n"})
+        _, dados = self.rodar()
+        self.assertEqual([a["codigo"] for a in dados["achados"]], ["EST001"])
+
+    def test_cobertura_respeita_fronteira_de_palavra(self):
+        arqs = conforme()
+        arqs["docs/architecture/overview.md"] = "Blocos: schema.ts e src/outros.\nlinha\nlinha\n"
+        escrever(self.raiz, arqs)
+        nos = [{"id": f"n{i}", "label": f"n{i}", "file_type": "code", "community": 3,
+                "community_name": "a.ts", "source_file": f"lib/a{i}.ts"} for i in range(16)]
+        escrever(self.raiz, {"graphify-out/graph.json": json.dumps({"nodes": nos, "links": []})})
+        _, dados = self.rodar()
+        self.assertTrue(any(a["codigo"] == "COB001" for a in dados["achados"]), dados["achados"])
 
 
 if __name__ == "__main__":

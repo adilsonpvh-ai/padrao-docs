@@ -2,12 +2,13 @@
 """Verificador do padrão docs/ (skill padrao-docs, references/padrao-docs.md, seção 16).
 
 Uso:
-    python docs_check.py <raiz-do-repo> [--graph graphify-out/graph.json] [--json]
+    python docs_check.py <raiz-do-repo> [--graph graphify-out/graph.json]
+                         [--format text|json|github] [--strict] [--ignore COD,COD]
 
 Licença MIT. https://github.com/adilsonpvh-ai/padrao-docs
 
 Somente leitura: não cria nem altera nada no repositório.
-Saída: código 0 sem erros, 1 com erros, 2 para uso inválido.
+Saída: código 0 sem erros, 1 com erros (ou com avisos, em --strict), 2 para uso inválido.
 Usa só a biblioteca padrão. Com o graph.json do graphify, também acha áreas
 do código que nenhum doc cita e confere se o grafo está atualizado.
 """
@@ -63,6 +64,42 @@ SINAIS_RELEASE = ["Dockerfile", "docker-compose.yml", "compose.yaml", "vercel.js
                   "*.csproj", "*.tf", "platformio.ini"]
 
 
+__version__ = "1.1.0"
+
+# Código estável por checagem: serve para --ignore, para CI e para tradução futura.
+# (regra, início do texto do problema) -> código. Mudar um código é mudança incompatível.
+CODIGOS = [
+    ("estrutura", "Pasta docs/ não existe", "EST001"),
+    ("migração", "Arquivo com nome numerado", "MIG001"),
+    ("migração", "Referência ao nome antigo", "MIG002"),
+    ("regra 5", "Módulo usa nome antigo", "MOD001"),
+    ("regra 5", "Módulo sem INDEX", "MOD002"),
+    ("núcleo", "Arquivo do núcleo ausente", "NUC001"),
+    ("regra 3", "INDEX diz ok", "IDX001"),
+    ("regra 3", "INDEX diz n/a", "IDX002"),
+    ("modelo 7.1", "Situação fora do padrão", "IDX003"),
+    ("modelo 7.1", "Doc não citado", "IDX004"),
+    ("modelo 7.1", "INDEX não segue", "IDX005"),
+    ("regra 3", "Parece esqueleto", "CON001"),
+    ("links", "Link relativo quebrado", "CON002"),
+    ("regra 2", "'Fonte:' aponta", "CON003"),
+    ("regra 6", "Runbook sem", "RBK001"),
+    ("modelo 7.2", "ADR sem linha", "ADR001"),
+    ("modelo 7.2", "Número de ADR repetido", "ADR002"),
+    ("seção 9", "Cabeçalho do padrão ausente", "WRK001"),
+    ("seção 11", "Sem arquivo de instrução", "AGT001"),
+    ("seção 11", "Instrução do agente não aponta", "AGT002"),
+    ("seção 3", "Código tem", "CAP001"),
+    ("seção 3", "Há sinais de entrega", "CAP002"),
+    ("graphify", "graph.json inválido", "GRF001"),
+    ("graphify", "graph.json fora do formato", "GRF001"),
+    ("graphify", "Grafo gerado no commit", "GRF002"),
+    ("graphify", "Nenhum doc de docs/", "GRF003"),
+    ("graphify", "Sem grafo", "GRF004"),
+    ("cobertura", "Área do código", "COB001"),
+]
+
+
 @dataclass
 class Achado:
     sev: str      # erro | aviso
@@ -70,6 +107,13 @@ class Achado:
     arquivo: str
     problema: str
     correcao: str
+    linha: int | None = None
+    codigo: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.codigo:
+            self.codigo = next((c for r, ini, c in CODIGOS
+                                if r == self.regra and self.problema.startswith(ini)), "OUT000")
 
 
 MAX_BYTES = 2_000_000  # arquivo maior que isso (dump, lockfile) não é lido na busca de nomes antigos
@@ -82,11 +126,15 @@ def ler(p: Path) -> str:
         return ""
 
 
-def cabeca(p: Path, n: int = 60) -> str:
-    """Primeiras n linhas, sem ler o arquivo inteiro (imports ficam no topo)."""
+RE_LINHA_IMPORT = re.compile(
+    r"^\s*(import|from|using|use|require|#include|@import)\b|\brequire\(|\bimport\(")
+
+
+def imports(p: Path, n: int = 60) -> str:
+    """Só as linhas de import das primeiras n linhas: comentário e texto não contam como uso."""
     try:
         with p.open(encoding="utf-8-sig", errors="replace") as f:
-            return "".join(islice(f, n))
+            return "".join(l for l in islice(f, n) if RE_LINHA_IMPORT.search(l))
     except OSError:
         return ""
 
@@ -244,7 +292,7 @@ def checar_docs(raiz: Path, todos: list[str]) -> tuple[list[Achado], dict]:
         # README de 2 linhas e modelos (_template.md, 0000-template.md) não são esqueleto (regra 3)
         modelo = p.name.startswith("_") or p.name.startswith("0000-")
         if p.name != "README.md" and not modelo and (
-                len(uteis) < 3 or re.search(r"\b(TODO|TBD)\b(?!\.)", t) or re.search(r"lorem ipsum", t, re.I)):
+                len(uteis) < 2 or re.search(r"\b(TODO|TBD)\b(?!\.)", t) or re.search(r"lorem ipsum", t, re.I)):
             A.append(Achado("aviso", "regra 3", rel, "Parece esqueleto (pouco conteúdo ou TODO/TBD).",
                             "Completar com dado real. Se não houver, marcar pendente no INDEX; "
                             "não apague conteúdo real só por ser curto."))
@@ -318,8 +366,8 @@ def checar_docs(raiz: Path, todos: list[str]) -> tuple[list[Achado], dict]:
         for i, l in enumerate(ler(raiz / rel).splitlines(), 1):
             # citar "os nomes antigos" de propósito (histórico) não é referência quebrada
             if RE_NUMERADO.search(l) and not re.search(r"antig[oa]s?\b", l, re.I):
-                A.append(Achado("erro", "migração", f"{rel}:{i}", "Referência ao nome antigo numerado.",
-                                "Trocar pelo caminho novo (mapa da seção 10)."))
+                A.append(Achado("erro", "migração", rel, "Referência ao nome antigo numerado.",
+                                "Trocar pelo caminho novo (mapa da seção 10).", linha=i))
     return A, ctx
 
 
@@ -340,7 +388,7 @@ def detectar_capacidades(raiz: Path, codigo: list[str]) -> dict[str, tuple[list[
             if Path(rel).suffix.lower() in (".sh", ".ps1", ".sql", ".tf"):
                 continue  # script de shell e SQL não importam framework
             if rel not in topos:
-                topos[rel] = cabeca(raiz / rel)
+                topos[rel] = imports(raiz / rel)
             if ri.search(topos[rel]):
                 ev[nome].append(rel)
     return {k: (v, forte[k]) for k, v in ev.items() if v}
@@ -423,8 +471,14 @@ def checar_grafo(raiz: Path, grafo: Path, ctx: dict) -> tuple[list[Achado], list
         pasta = pastas.most_common(1)[0][0] if pastas else ""
         if pasta.startswith("."):
             continue
-        termos = [pasta.lower(), pasta.split("/")[-1].lower(), com.lower()]
-        if not any(t and len(t) > 3 and t in texto for t in termos):
+        termos = [pasta.lower(), pasta.split("/")[-1].lower()]
+        # no grafo só de AST o nome da comunidade é um arquivo ("a.ts"): não serve de termo
+        if Path(com).suffix.lower() not in EXT_CODIGO:
+            termos.append(com.lower())
+        # fronteira de palavra: "a.ts" não pode casar dentro de "schema.ts"
+        citado = any(len(t) > 3 and re.search(rf"(?<![\w./-]){re.escape(t)}(?![\w-])", texto)
+                     for t in termos if t)
+        if not citado:
             A.append(Achado("aviso", "cobertura", pasta or com,
                             f"Área do código '{com}' ({len(arqs)} nós) não é citada em nenhum doc.",
                             "Citar em overview.md (Blocos) ou no doc do tema; ou ignorar se for detalhe."))
@@ -435,8 +489,16 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("raiz")
     ap.add_argument("--graph", help="graph.json do graphify (padrão: <raiz>/graphify-out/graph.json)")
-    ap.add_argument("--json", action="store_true", help="saída em JSON")
+    ap.add_argument("--format", choices=("text", "json", "github"), default="text",
+                    help="text (padrão), json, ou github (anotações no PR do GitHub Actions)")
+    ap.add_argument("--json", action="store_true", help="atalho para --format json")
+    ap.add_argument("--strict", action="store_true", help="avisos também fazem sair com 1")
+    ap.add_argument("--ignore", default="",
+                    help="códigos ou prefixos a ignorar, separados por vírgula (ex.: COB,GRF004)")
+    ap.add_argument("--version", action="version", version=f"docs_check {__version__}")
     a = ap.parse_args()
+    if a.json:
+        a.format = "json"
     if hasattr(sys.stdout, "reconfigure"):  # console do Windows não é UTF-8 por padrão
         sys.stdout.reconfigure(encoding="utf-8")
         sys.stderr.reconfigure(encoding="utf-8")
@@ -451,23 +513,42 @@ def main() -> int:
     if grafo.exists():
         ag, codigo_grafo = checar_grafo(raiz, grafo, ctx)
         achados += ag
-        codigo = codigo_grafo or codigo  # usa o que o graphify indexou
+        # união: o graphify não indexa tudo (.prisma, .sql), e o Git pode não ver o que ele viu
+        codigo = sorted(set(codigo) | {c for c in codigo_grafo if (raiz / c).is_file()})
     elif len(codigo) >= 20:  # em projeto pequeno o aviso de grafo é ruído
         achados.append(Achado("aviso", "graphify", "graphify-out/graph.json",
                               "Sem grafo: cobertura do código não verificada.",
                               "Rodar 'graphify update .' na raiz e repetir esta checagem."))
-    achados += checar_capacidades(raiz, todos, codigo, ctx)
+    if (raiz / "docs").is_dir():  # abaixo do limiar (sem docs/) não se cobra doc por capacidade
+        achados += checar_capacidades(raiz, todos, codigo, ctx)
 
-    achados.sort(key=lambda x: (x.sev != "erro", x.regra, x.arquivo))
+    ignorar = tuple(c.strip().upper() for c in a.ignore.split(",") if c.strip())
+    if ignorar:
+        achados = [x for x in achados if not x.codigo.startswith(ignorar)]
+    achados.sort(key=lambda x: (x.sev != "erro", x.codigo, x.arquivo, x.linha or 0))
     erros = sum(1 for x in achados if x.sev == "erro")
-    if a.json:
-        print(json.dumps({"erros": erros, "avisos": len(achados) - erros,
+    avisos = len(achados) - erros
+    if a.format == "json":
+        print(json.dumps({"versao": __version__, "erros": erros, "avisos": avisos,
                           "achados": [asdict(x) for x in achados]}, ensure_ascii=False, indent=1))
+    elif a.format == "github":
+        # o GitHub resolve "file=" a partir da raiz do checkout: prefixa a pasta verificada
+        try:
+            prefixo = Path(os.path.relpath(raiz, Path.cwd())).as_posix()
+        except ValueError:  # outra unidade no Windows
+            prefixo = "."
+        prefixo = "" if prefixo == "." or prefixo.startswith("..") else prefixo + "/"
+        for x in achados:
+            local = f"file={prefixo}{x.arquivo}" + (f",line={x.linha}" if x.linha else "")
+            msg = f"{x.problema} -> {x.correcao}".replace("%", "%25").replace("\n", "%0A")
+            print(f"::{'error' if x.sev == 'erro' else 'warning'} {local},title={x.codigo}::{msg}")
+        print(f"{erros} erro(s), {avisos} aviso(s).")
     else:
         for x in achados:
-            print(f"[{x.sev.upper():5}] {x.regra:11} {x.arquivo}\n         {x.problema}\n         -> {x.correcao}")
-        print(f"\n{erros} erro(s), {len(achados) - erros} aviso(s).")
-    return 1 if erros else 0
+            onde = x.arquivo + (f":{x.linha}" if x.linha else "")
+            print(f"[{x.sev.upper():5}] {x.codigo} {onde}\n         {x.problema}\n         -> {x.correcao}")
+        print(f"\n{erros} erro(s), {avisos} aviso(s).")
+    return 1 if erros or (a.strict and avisos) else 0
 
 
 if __name__ == "__main__":

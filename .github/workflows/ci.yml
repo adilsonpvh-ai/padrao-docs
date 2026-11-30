@@ -34,3 +34,29 @@ jobs:
           python -m json.tool .claude-plugin/plugin.json
       - name: Verificador roda no próprio repositório
         run: python skills/padrao-docs/scripts/docs_check.py . --json
+
+  action:
+    name: GitHub Action (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Projeto conforme passa em modo estrito
+        uses: ./
+        with:
+          path: tests/fixtures/conforme
+          strict: "true"
+      - name: Projeto sem o núcleo deve falhar
+        id: negativo
+        continue-on-error: true
+        uses: ./
+        with:
+          path: tests/fixtures/sem-nucleo
+      - name: Conferir que o caso negativo falhou
+        if: steps.negativo.outcome != 'failure'
+        run: |
+          echo "A Action deveria ter falhado no caso negativo."
+          exit 1

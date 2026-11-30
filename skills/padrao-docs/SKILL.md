@@ -1,6 +1,6 @@
 ---
 name: padrao-docs
-description: Padrão global para organizar a documentação (docs/) e as pastas do código de qualquer projeto de software (web, API, biblioteca, CLI, mobile, desktop, infraestrutura e redes, dados/ML, scripts, firmware), com verificador automático integrado ao graphify. Use esta skill sempre que o usuário quiser criar, organizar, auditar, sincronizar ou migrar a pasta docs/ de um repositório; montar INDEX, ADR, runbooks, PRD, regras ou onboarding; decidir a estrutura de pastas de um projeto novo pelo tipo; migrar um layout numerado antigo (01-onboarding.md...); ou conferir se a documentação está completa e coerente com o código, mesmo que ele não diga "padrão" nem "skill". Also use for documentation structure, docs folder layout, ADRs, runbooks and project folder structure requests in English.
+description: Organiza, audita e migra a ESTRUTURA de documentação de um repositório (pasta docs/ com INDEX, ADR, runbooks, PRD, regras, onboarding) e a árvore de pastas do código por tipo de projeto (web, API, biblioteca, CLI, mobile, desktop, infra e redes, dados/ML, scripts, firmware); inclui o verificador docs_check.py, integrado ao graphify. Use quando o pedido for sobre o conjunto, mesmo sem dizer "padrão" ou "skill" - criar, organizar, auditar, sincronizar ou migrar docs/; decidir quais docs o projeto precisa e onde cada assunto mora; migrar layout numerado (01-onboarding.md...); estruturar as pastas de um projeto novo; conferir se os docs batem com o código. NÃO use para escrever um artefato isolado (só um README, docstring, comentário, JSDoc, changelog ou o texto de um PRD sem mexer na estrutura) nem para site de documentação (Docusaurus, MkDocs). EN - docs/ folder structure, docs-vs-code audit, where ADRs and runbooks live, project folder layout; not for a single README or docstrings.
 license: MIT
 ---
 
@@ -47,6 +47,10 @@ quem confia nele numa hora de pressão; a ausência declarada não engana ningu�
 Projeto pequeno (um script ou utilitário sem entrega, estado ou segredo) fica abaixo do
 limiar da seção 0: basta um bom README.
 
+Escreva o conteúdo dos docs no idioma do projeto ou do usuário. Os caminhos e nomes de
+arquivo do padrão (`banco-de-dados.md`, `fluxos.md`...) não mudam: o verificador e outras
+ferramentas dependem deles.
+
 ### 3. Respeitar quem vence numa divergência
 
 - Doc descritivo [D] (onboarding, setup, overview, trd, banco-de-dados, design-system): o
@@ -73,13 +77,16 @@ Rode o verificador (somente leitura, Python 3.10+, sem dependências):
 
 ```bash
 python "${CLAUDE_SKILL_DIR}/scripts/docs_check.py" <raiz-do-repo>
-python "${CLAUDE_SKILL_DIR}/scripts/docs_check.py" <raiz-do-repo> --json
+python "${CLAUDE_SKILL_DIR}/scripts/docs_check.py" <raiz-do-repo> --format json
 ```
 
 Fora do Claude Code, troque `${CLAUDE_SKILL_DIR}` pela pasta desta skill. No Windows, use
 `python` ou `py` conforme a instalação.
 
-- Código de saída 0: sem erros. 1: há erros. 2: uso inválido.
+- Código de saída 0: sem erros. 1: há erros (ou avisos, com `--strict`). 2: uso inválido.
+- Cada achado tem um código estável (`NUC001`, `IDX001`, `RBK001`...). `--ignore COB,GRF004`
+  ignora códigos ou prefixos; a lista está na seção 16.
+- Se o usuário quiser travar o CI, a seção 16 tem a GitHub Action e o hook de pre-commit.
 - Com `graphify-out/graph.json` no repositório, ele também aponta áreas do código que nenhum
   doc cita e grafo desatualizado. Sem o grafo, as demais checagens funcionam normalmente.
 - Avisos são heurísticos: confirme cada um antes de agir. Erros indicam divergência objetiva

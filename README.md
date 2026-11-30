@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/adilsonpvh-ai/padrao-docs/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/adilsonpvh-ai/padrao-docs/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/adilsonpvh-ai/padrao-docs/releases"><img alt="Versão" src="https://img.shields.io/github/v/release/adilsonpvh-ai/padrao-docs?label=vers%C3%A3o"></a>
   <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-34d399"></a>
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-38bdf8">
   <img alt="Claude Code plugin" src="https://img.shields.io/badge/Claude%20Code-plugin-0b1f3a">
@@ -33,6 +34,14 @@ Este padrão resolve isso com poucas regras:
 | **Docs são referência, não ordem** | O agente não executa runbook nem retoma plano sem pedido explícito. |
 | **Conferível** | O `docs_check.py` verifica a estrutura e a coerência com o código e usa o grafo do [graphify](https://github.com/safishamsi/graphify) para achar áreas do código sem documentação. |
 
+### Quando NÃO usar
+
+- **Projeto pequeno**: um script ou utilitário sem entrega, sem dados e sem segredo. Um bom `README.md` basta.
+- **Site de documentação público** (Docusaurus, MkDocs, GitHub Pages): este padrão é para docs internos do repositório.
+- **Docs de API geradas** (OpenAPI, TypeDoc, Sphinx autodoc): elas continuam onde a ferramenta gera; o `trd.md` só aponta para lá.
+- **Equipe que já segue outro padrão** (arc42, Diátaxis completo) e está satisfeita com ele.
+- **Pedido isolado** ("escreve um README", "gera a docstring"): a skill não entra; ela cuida da estrutura, não de um texto avulso.
+
 ## A estrutura
 
 ```text
@@ -50,6 +59,47 @@ docs/
 Só o **núcleo** existe em todo projeto. O resto aparece quando o código tem a capacidade: banco de dados gera `banco-de-dados.md`, API pública gera `trd.md`, deploy gera `runbooks/release.md`, e assim por diante.
 
 Funciona para app web, API, site estático, biblioteca, CLI, mobile, desktop, infraestrutura como código e redes (inclusive FortiGate), pipeline de dados e ML, scripts e firmware. A especificação também traz a **estrutura de pastas do código** recomendada para cada tipo, com fontes oficiais.
+
+### Antes → depois
+
+Um app Next.js com docs no layout numerado antigo, migrado pela skill num teste real (3 commits, histórico preservado com `git mv`):
+
+<table>
+<tr><th>Antes (15 erros no verificador)</th><th>Depois (0 erros)</th></tr>
+<tr>
+<td>
+
+```text
+docs/
+├── 01-onboarding.md
+├── 02-setup.md
+├── 03-prd.md
+├── 04-architecture.md
+├── 05-rules.md
+├── 15-memory.md
+└── hotelaria/
+    └── plano.md
+```
+
+</td>
+<td>
+
+```text
+docs/
+├── INDEX.md          situação de cada doc
+├── 00-getting-started/  onboarding, setup
+├── architecture/     overview, trd, banco-de-dados
+│   └── adr/          0000-template, 0001-reorganizacao
+├── product/          prd, rules (texto intacto)
+├── operations/       quality
+└── work/             memory, plano, tasks
+```
+
+</td>
+</tr>
+</table>
+
+O que não tinha dado real (runbooks, security, fluxos) ficou como `pendente` no INDEX, com tarefa. As regras do `rules.md` que o código ainda não cumpria viraram tarefas; o texto não foi reescrito.
 
 ## Instalação
 
@@ -105,22 +155,25 @@ O `docs_check.py` é somente leitura e usa só a biblioteca padrão do Python 3.
 
 ```bash
 python skills/padrao-docs/scripts/docs_check.py /caminho/do/projeto
-python skills/padrao-docs/scripts/docs_check.py /caminho/do/projeto --json   # para CI
+python skills/padrao-docs/scripts/docs_check.py /caminho/do/projeto --format json
+python skills/padrao-docs/scripts/docs_check.py /caminho/do/projeto --strict --ignore COB
 ```
 
 ```text
-[ERRO ] regra 5     docs/modules/hotel/architecture/fluxo.md
-         Módulo usa nome antigo.
-         -> Renomear para overview.md / fluxos.md.
-[ERRO ] seção 3     docs/architecture/banco-de-dados.md
+[ERRO ] CAP001 docs/architecture/banco-de-dados.md
          Código tem 'dados' (prisma/schema.prisma), mas INDEX marca n/a.
          -> Criar o doc com dado real ou marcar pendente no INDEX.
-[AVISO] cobertura   src/cobranca
+[ERRO ] MOD001 docs/modules/hotel/architecture/fluxo.md
+         Módulo usa nome antigo.
+         -> Renomear para overview.md / fluxos.md.
+[AVISO] COB001 src/cobranca
          Área do código 'Cobranca Recorrente' (16 nós) não é citada em nenhum doc.
          -> Citar em overview.md (Blocos) ou no doc do tema; ou ignorar se for detalhe.
 
 2 erro(s), 1 aviso(s).
 ```
+
+Cada achado tem um código estável (`CAP001`, `MOD001`...). `--ignore` aceita códigos ou prefixos, `--strict` faz avisos falharem e `--format github` anota direto no pull request.
 
 | Confere | Exemplos |
 |---|---|
@@ -131,17 +184,60 @@ python skills/padrao-docs/scripts/docs_check.py /caminho/do/projeto --json   # p
 | O que ficou de fora | banco, rotas, interface e auth sem doc; entrega sem runbook de release |
 | Com graphify | áreas do código que nenhum doc cita; grafo desatualizado |
 
-Código de saída: `0` sem erros, `1` com erros, `2` uso inválido.
+Código de saída: `0` sem erros, `1` com erros (ou avisos, com `--strict`), `2` uso inválido.
+
+## No CI dos seus projetos
+
+**GitHub Actions** (os problemas aparecem como anotação no pull request):
+
+```yaml
+# .github/workflows/docs.yml
+name: docs
+on: [pull_request]
+jobs:
+  padrao-docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: adilsonpvh-ai/padrao-docs@v1
+        with:
+          strict: "false"   # "true" faz avisos falharem
+          ignore: ""        # ex.: "COB,GRF004"
+```
+
+**pre-commit**:
+
+```yaml
+# .pre-commit-config.yaml
+repos:
+  - repo: https://github.com/adilsonpvh-ai/padrao-docs
+    rev: v1.1.0
+    hooks:
+      - id: padrao-docs
+```
+
+## Atualizar
+
+| Instalado por | Comando |
+|---|---|
+| Plugin do Claude Code | `/plugin marketplace update padrao-docs` |
+| npx skills | `npx skills update` |
+| Manual | `git pull` no clone e copie `skills/padrao-docs` de novo |
+
+Para saber quando sai versão nova: no GitHub, **Watch → Custom → Releases**. O que mudou fica no [CHANGELOG](CHANGELOG.md). Caminhos da árvore `docs/`, códigos de achado e códigos de saída só mudam em versão maior (2.0.0).
 
 ## O que tem aqui
 
 ```text
 .claude-plugin/              marketplace.json, plugin.json, icon.png
+action.yml                   GitHub Action
+.pre-commit-hooks.yaml       hook de pre-commit
 skills/padrao-docs/
 ├── SKILL.md                 instruções da skill
 ├── references/padrao-docs.md especificação completa (18 seções)
 └── scripts/docs_check.py    verificador
 tests/                       testes automáticos (python -m unittest discover -s tests)
+└── fixtures/conforme/       projeto de exemplo que passa no verificador
 ```
 
 ## Contribuir
@@ -183,4 +279,8 @@ Install:
 
 or `npx skills add adilsonpvh-ai/padrao-docs -g`.
 
-The specification and the skill instructions are written in **Brazilian Portuguese**. Agents read them fine in any language; the file and folder names are stable and language-neutral enough to use as-is.
+CI: `uses: adilsonpvh-ai/padrao-docs@v1` (GitHub Action with pull request annotations) or the `padrao-docs` pre-commit hook.
+
+**Language.** The specification, the skill instructions and the checker messages are in **Brazilian Portuguese**. The file names in `docs/` (`banco-de-dados.md` = database, `fluxos.md` = flows, `plano.md` = plan, `incidentes.md` = incidents, `rules.md`, `prd.md`) are fixed identifiers: keep them as they are, because the checker and other tools rely on them. Agents read the specification fine in any language, and the skill tells them to write the *content* of your docs in your project's language. Findings have stable codes (`NUC001`, `IDX001`...), handy for CI and for searching in English.
+
+**When not to use it:** tiny scripts (a README is enough), public documentation websites (Docusaurus, MkDocs), generated API docs, or single-artifact requests such as "write a README" or "add docstrings".

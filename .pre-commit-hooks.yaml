@@ -1,0 +1,8 @@
+- id: padrao-docs
+  name: padrão docs/
+  description: Confere a pasta docs/ contra o padrão padrao-docs.
+  entry: skills/padrao-docs/scripts/docs_check.py
+  args: ["."]
+  language: script
+  pass_filenames: false
+  files: ^(docs/|AGENTS\.md$|CLAUDE\.md$)
