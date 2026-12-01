@@ -18,6 +18,10 @@
   <a href="#english">English summary below</a>
 </p>
 
+<p align="center">
+  <img src="assets/demo.svg" alt="Saída do verificador: 6 erros e 2 avisos num projeto sem padrão, 0 erros depois de organizado" width="720">
+</p>
+
 ---
 
 ## Por que usar
@@ -147,6 +151,8 @@ Depois de instalada, a skill entra sozinha quando o pedido envolve documentaçã
 
 > confere se a documentação está completa e batendo com o código
 
+> separa meu projeto em backend, frontend e public, e coloca o login numa pasta, o menu noutra
+
 O agente lê o código, classifica o tipo de projeto, cria só o que tem dado real e pede aprovação antes de mover arquivos.
 
 ## Verificador
@@ -271,7 +277,8 @@ skills/padrao-docs/
 ├── SKILL.md                 instruções da skill
 ├── references/
 │   ├── padrao-docs.md       especificação (seções 0 a 17)
-│   └── pastas-por-tipo.md   seção 15: pastas do código por tipo de projeto
+│   ├── pastas-por-tipo.md   seção 15: pastas do código por tipo de projeto
+│   └── organizar-pastas.md  reorganizar por camada (backend, frontend, public) e por feature
 ├── assets/templates/        modelos prontos (INDEX, ADR, runbook, módulo)
 └── scripts/docs_check.py    verificador
 tools/gerar_templates.py     regenera os modelos a partir da seção 7
@@ -281,7 +288,7 @@ tests/                       testes automáticos (python -m unittest discover -s
 
 ## Contribuir
 
-Issues e pull requests são bem-vindos. Antes de abrir um PR:
+Issues e pull requests são bem-vindos: veja o [CONTRIBUTING.md](CONTRIBUTING.md) e as issues [`good first issue`](https://github.com/adilsonpvh-ai/padrao-docs/labels/good%20first%20issue). Antes de abrir um PR:
 
 ```bash
 python -m unittest discover -s tests -v

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="440" viewBox="0 0 820 440" role="img" aria-label="Saída real do docs_check.py: projeto sem núcleo com 6 erros e 2 avisos, depois projeto conforme com 0 erros">
+  <!-- saída real de docs_check.py nas fixtures tests/fixtures/sem-nucleo e tests/fixtures/conforme (trechos) -->
+  <rect width="820" height="440" rx="12" fill="#0b1f3a"/>
+  <rect width="820" height="34" rx="12" fill="#123c69"/>
+  <rect y="22" width="820" height="12" fill="#123c69"/>
+  <circle cx="22" cy="17" r="6" fill="#ff5f56"/><circle cx="42" cy="17" r="6" fill="#ffbd2e"/><circle cx="62" cy="17" r="6" fill="#27c93f"/>
+  <text x="410" y="22" fill="#cbd5e1" font-family="Consolas, 'DejaVu Sans Mono', monospace" font-size="13" text-anchor="middle">docs_check.py</text>
+  <g font-family="Consolas, 'DejaVu Sans Mono', monospace" font-size="14" fill="#e2e8f0">
+    <text x="22" y="66"><tspan fill="#34d399">$</tspan> python docs_check.py meu-projeto</text>
+    <text x="22" y="92"><tspan fill="#f87171">[ERRO ]</tspan> NUC001 docs/architecture/overview.md</text>
+    <text x="22" y="112" fill="#94a3b8">         Arquivo do núcleo ausente.</text>
+    <text x="22" y="132" fill="#38bdf8">         -&gt; Criar com dado real do projeto (seção 9).</text>
+    <text x="22" y="156"><tspan fill="#f87171">[ERRO ]</tspan> NUC001 docs/work/memory.md</text>
+    <text x="22" y="176" fill="#94a3b8">         Arquivo do núcleo ausente.</text>
+    <text x="22" y="200"><tspan fill="#ffd166">[AVISO]</tspan> AGT001 AGENTS.md</text>
+    <text x="22" y="220" fill="#94a3b8">         Sem arquivo de instrução do agente.</text>
+    <text x="22" y="244" fill="#94a3b8">...</text>
+    <text x="22" y="268"><tspan fill="#f87171">6 erro(s)</tspan>, <tspan fill="#ffd166">2 aviso(s)</tspan>.</text>
+    <text x="22" y="312" fill="#94a3b8"># depois de pedir ao agente: "organiza a pasta docs desse projeto"</text>
+    <text x="22" y="340"><tspan fill="#34d399">$</tspan> python docs_check.py meu-projeto</text>
+    <text x="22" y="366"><tspan fill="#34d399">0 erro(s), 0 aviso(s).</tspan></text>
+  </g>
+  <text x="798" y="420" fill="#64748b" font-family="Segoe UI, Arial, sans-serif" font-size="12" text-anchor="end">padrao-docs · verificador somente leitura, sem dependências</text>
+</svg>
