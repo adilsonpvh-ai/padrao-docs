@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/adilsonpvh-ai/padrao-docs/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/adilsonpvh-ai/padrao-docs/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/marketplace/actions/padrao-docs"><img alt="GitHub Marketplace" src="https://img.shields.io/badge/Marketplace-padrao--docs-2ea44f?logo=github"></a>
   <a href="https://github.com/adilsonpvh-ai/padrao-docs/releases"><img alt="Versão" src="https://img.shields.io/github/v/release/adilsonpvh-ai/padrao-docs?label=vers%C3%A3o"></a>
   <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-34d399"></a>
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-38bdf8">
