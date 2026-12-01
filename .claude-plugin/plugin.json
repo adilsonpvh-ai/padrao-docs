@@ -1,6 +1,6 @@
 {
   "name": "padrao-docs",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Padrão global de documentação docs/ e estrutura de pastas por tipo de projeto, com verificador integrado ao graphify.",
   "author": { "name": "adilsonpvh-ai", "url": "https://github.com/adilsonpvh-ai" },
   "homepage": "https://github.com/adilsonpvh-ai/padrao-docs",

@@ -6,7 +6,7 @@
   },
   "metadata": {
     "description": "Padrão global de documentação docs/ e estrutura de pastas por tipo de projeto, com verificador.",
-    "version": "1.4.0"
+    "version": "1.5.0"
   },
   "plugins": [
     {

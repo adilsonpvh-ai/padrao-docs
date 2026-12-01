@@ -501,6 +501,14 @@ class DocsCheckTest(unittest.TestCase):
         self.assertIn("Infra como código e redes", pastas)
         self.assertEqual(pastas.count("```") % 2, 0)
 
+    def test_roteiro_organizar_pastas_ligado(self):
+        ref = SCRIPT.parents[1] / "references"
+        roteiro = (ref / "organizar-pastas.md").read_text(encoding="utf-8")
+        self.assertEqual(roteiro.count("```") % 2, 0)
+        # a skill e a spec precisam apontar para o roteiro, senão ele nunca é lido
+        self.assertIn("organizar-pastas.md", (ref / "padrao-docs.md").read_text(encoding="utf-8"))
+        self.assertIn("organizar-pastas.md", (SCRIPT.parents[1] / "SKILL.md").read_text(encoding="utf-8"))
+
 
     # --- 1.4.0: grafo real do graphify, funções citadas, nós centrais, árvore suja ----------
 

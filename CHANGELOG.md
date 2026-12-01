@@ -2,6 +2,12 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e versões em [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.5.0] - 2026-12-01
+
+### Adicionado
+- `references/organizar-pastas.md`: roteiro para reorganizar um projeto existente em backend, frontend e `public/`, com uma pasta por feature (login, menu, pedidos...). Diz o que é cada camada (`public/` é só arquivo estático e público), quando separar e quando não separar, onde fica o menu, como descobrir as features pelo código (comunidades do graphify, rotas, banco, menu) e como mover sem quebrar (branch, `git mv` em commit separado, referências, build verde, ADR).
+- SKILL.md: rota e exemplo para esse pedido; a seção 15 da especificação aponta para o roteiro.
+
 ## [1.4.0] - 2026-11-30
 
 ### Adicionado

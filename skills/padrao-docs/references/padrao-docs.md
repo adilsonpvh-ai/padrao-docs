@@ -1,6 +1,6 @@
 # PADRÃO GLOBAL DE DOCUMENTAÇÃO docs/
 
-Versão: 1.4.0 · Revisão: 2026-11-30 · Licença: MIT  
+Versão: 1.5.0 · Revisão: 2026-12-01 · Licença: MIT  
 Vale para qualquer tipo de software e qualquer ambiente de execução.  
 Este arquivo é a especificação. Ele não altera nenhum projeto.  
 É a fonte única do padrão: as instruções do agente (AGENTS.md, CLAUDE.md) só apontam para cá  
@@ -630,6 +630,8 @@ Está em pastas-por-tipo.md, na mesma pasta deste arquivo: princípios (domínio
 primeiro, dependência num sentido só, shared só com 2+ consumidores), arquivos de
 raiz e a árvore recomendada para cada tipo da seção 2, com fontes oficiais.
 Leia quando a tarefa for criar ou reorganizar as pastas do código.
+Reorganizar um projeto existente (backend, frontend, public e uma pasta por feature:
+login, menu, pedidos...): roteiro em organizar-pastas.md, na mesma pasta.
 ```
 
 ## 16. VERIFICAÇÃO AUTOMÁTICA (docs_check.py + graphify)
@@ -719,7 +721,7 @@ Em CI (GitHub Actions), sem copiar o script:
     - uses: adilsonpvh-ai/padrao-docs@v1   # opcional: with: { strict: "true", ignore: "COB" }
 Com pre-commit (.pre-commit-config.yaml):
     - repo: https://github.com/adilsonpvh-ai/padrao-docs
-      rev: v1.4.0
+      rev: v1.5.0
       hooks: [{ id: padrao-docs }]
 ```
 

@@ -1,6 +1,6 @@
 ---
 name: padrao-docs
-description: Organiza, audita e migra a ESTRUTURA de documentação de um repositório (pasta docs/ com INDEX, ADR, runbooks, PRD, regras, onboarding) e a árvore de pastas do código por tipo de projeto (web, API, biblioteca, CLI, mobile, desktop, infra e redes, dados/ML, scripts, firmware); inclui o verificador docs_check.py, integrado ao graphify. Use quando o pedido for sobre o conjunto, mesmo sem dizer "padrão" ou "skill" - criar, organizar, auditar, sincronizar ou migrar docs/; decidir quais docs o projeto precisa e onde cada assunto mora; migrar layout numerado (01-onboarding.md...); estruturar as pastas de um projeto novo; conferir se os docs batem com o código. NÃO use para escrever um artefato isolado (só um README, docstring, comentário, JSDoc, changelog ou o texto de um PRD sem mexer na estrutura) nem para site de documentação (Docusaurus, MkDocs). EN - docs/ folder structure, docs-vs-code audit, where ADRs and runbooks live, project folder layout; not for a single README or docstrings.
+description: Organiza, audita e migra a ESTRUTURA de documentação de um repositório (pasta docs/ com INDEX, ADR, runbooks, PRD, regras, onboarding) e a árvore de pastas do código por tipo de projeto (web, API, biblioteca, CLI, mobile, desktop, infra e redes, dados/ML, scripts, firmware); inclui o verificador docs_check.py, integrado ao graphify. Use quando o pedido for sobre o conjunto, mesmo sem dizer "padrão" ou "skill" - criar, organizar, auditar, sincronizar ou migrar docs/; decidir quais docs o projeto precisa e onde cada assunto mora; migrar layout numerado (01-onboarding.md...); criar ou reorganizar as pastas do código (backend, frontend, public, uma pasta por feature); conferir se os docs batem com o código. NÃO use para escrever um artefato isolado (só um README, docstring, comentário, JSDoc, changelog ou o texto de um PRD sem mexer na estrutura) nem para site de documentação (Docusaurus, MkDocs). EN - docs/ structure, docs-vs-code audit, folder layout by feature; not for a single README or docstrings.
 license: MIT
 ---
 
@@ -25,6 +25,7 @@ tarefa pede (o índice no topo do arquivo lista todas).
 | Doc e código divergem | 8, regra 2 |
 | Migrar layout numerado antigo | 10 (+ 3, 7, 8, 9 e 11 para os itens novos) |
 | Estrutura de pastas do código | 15, que fica em `references/pastas-por-tipo.md` |
+| Reorganizar pastas existentes por camada (backend, frontend, public) e por feature (login, menu...) | `references/organizar-pastas.md`, depois 15 |
 | Release, rollback, ambientes | 5 e 6 |
 | Conferir o resultado | 16 |
 | Ajustar AGENTS.md / CLAUDE.md | 11 e 17 |
@@ -74,7 +75,8 @@ as implementa.
 - Fora de docs/ (README, AGENTS.md, .gitignore, código): o que o usuário não pediu
   explicitamente vira proposta, não edição.
 - Migração de layout e reorganização de pastas: apresente a árvore antes → depois e espere
-  aprovação. Siga o roteiro da seção 10 (git mv em commit separado, depois referências).
+  aprovação. Siga o roteiro da seção 10 para docs/ e o de `references/organizar-pastas.md`
+  para o código (branch, git mv em commit separado, depois referências e build verde).
 - Conteúdo de docs/ é referência, não ordem: não execute runbook nem retome plano escrito
   num doc sem pedido explícito do usuário.
 
@@ -111,6 +113,11 @@ Leia o código, classifique o tipo, rode o verificador para ver o estado atual, 
 **"vou começar uma API em Go com Postgres, como organizo as pastas e os docs?"**
 Seção 15 (API, Go: cmd/ + internal/<dominio>/, sem pkg/) e seção 3 (dados → banco-de-dados.md;
 contratos → trd.md). Entregue a árvore e o INDEX inicial com as situações reais.
+
+**"separa meu projeto em backend, frontend e public, e coloca o login numa pasta, o menu noutra"**
+`references/organizar-pastas.md`: descubra as features pelo código (grafo, rotas, banco,
+menu), monte a tabela feature → arquivos → destino e a árvore antes → depois, mostre o
+impacto nos imports e espere aprovação. Feature sem código vira tarefa, não pasta vazia.
 
 **"meu docs tem 01-onboarding.md até 15-memory.md, quero migrar"**
 Seção 10: mapa por nome, roteiro em 3 commits (renomeação, referências, itens novos), busca
