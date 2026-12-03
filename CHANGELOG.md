@@ -2,6 +2,15 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e versões em [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.5.1] - 2026-12-03
+
+### Corrigido
+- O verificador não acusa mais "lugar errado" em projeto que usa outro layout de docs/:
+  - **Layout numerado antigo inteiro** (`01-onboarding.md`...): vira um aviso só, `MIG003`. Antes, eram um erro por arquivo e um erro por citação válida a esses arquivos (93 erros num projeto real).
+  - **Doc em outro lugar dentro de `docs/`**: o núcleo e as capacidades aceitam o equivalente em qualquer pasta, com ou sem número na frente. `11-trd.md` conta como `trd.md`, e uma pasta `docs/deploy/` conta como runbook de release.
+  - **Migração pela metade**: continua sendo erro.
+- `MIG002` ignora todos os ADRs, não só o 0001, porque o ADR que registra a migração pode ter qualquer número.
+
 ## [1.5.0] - 2026-12-01
 
 ### Adicionado

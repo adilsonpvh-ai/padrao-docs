@@ -1,6 +1,6 @@
 # PADRÃO GLOBAL DE DOCUMENTAÇÃO docs/
 
-Versão: 1.5.0 · Revisão: 2026-12-01 · Licença: MIT  
+Versão: 1.5.1 · Revisão: 2026-12-03 · Licença: MIT  
 Vale para qualquer tipo de software e qualquer ambiente de execução.  
 Este arquivo é a especificação. Ele não altera nenhum projeto.  
 É a fonte única do padrão: as instruções do agente (AGENTS.md, CLAUDE.md) só apontam para cá  
@@ -523,6 +523,10 @@ Mapa por nome (NN = número que o arquivo tem no projeto; varia):
 
   runbooks/deploy-rollback.md → runbooks/release.md (opcional; seção 1, Compatibilidade)
 
+  Layout antigo inteiro (nenhum doc do núcleo no lugar novo) vale como está até o dono pedir
+  a migração: o verificador dá um aviso só (MIG003) e conta NN-trd.md como trd.md, uma pasta
+  docs/deploy/ como runbook de release, e assim por diante. Migração pela metade continua erro.
+
   Docs em outros lugares (README gigante, wiki, docs/deploy/, HANDOFF.md): decida o destino
   pela regra 1 antes de mover. Arquivo do mapa que não existe: não crie vazio (regra 3).
   Sem docs/ nenhum: crie só o núcleo a partir do código, mova do README o que tiver destino
@@ -539,7 +543,7 @@ Roteiro
                     docs/operations, docs/work
   2. Commit de referências: links relativos (os arquivos desceram um nível), README, arquivo de
      instrução do agente, scripts e CI. Busca do que sobrou (ignora planos datados):
-       rg -nP --hidden -g '!.git' -g '!docs/superpowers/**' -g '!docs/architecture/adr/0001-*' -g '!docs/work/memory.md' '(?<![\w-])\d\d-(onboarding|setup|prd|rules|design-system|design|architecture|banco-de-dados|fluxo|trd|security|quality|plano|tasks|memory)\.md' .
+       rg -nP --hidden -g '!.git' -g '!docs/superpowers/**' -g '!docs/architecture/adr/**' -g '!docs/work/memory.md' '(?<![\w-])\d\d-(onboarding|setup|prd|rules|design-system|design|architecture|banco-de-dados|fluxo|trd|security|quality|plano|tasks|memory)\.md' .
      (--hidden inclui .github/; o "." no fim evita o rg ficar esperando entrada quando roda em
      agente ou CI.)
      O verificador da seção 16 faz busca equivalente (também ignora linhas que citam "nomes
@@ -655,7 +659,7 @@ Uso
   3. Código de saída: 0 sem erros · 1 com erros (ou avisos, em --strict) · 2 uso inválido.
 
 Códigos (estáveis; mudar um código é mudança incompatível)
-  EST001 sem docs/ · NUC001 núcleo ausente · MIG001/MIG002 nome numerado / referência antiga
+  EST001 sem docs/ · NUC001 núcleo ausente · MIG001/MIG002/MIG003 nome numerado / referência antiga / layout antigo inteiro (aviso)
   MOD001/MOD002/MOD003 módulo: nome antigo / sem INDEX / INDEX fora do modelo 7.4
   IDX001-008 INDEX (situação, doc fora do índice, n/a sem motivo, pendente sem tarefa,
     mais de 80 linhas) · NOM001/NOM002 nome de doc fora do padrão / .gitkeep
