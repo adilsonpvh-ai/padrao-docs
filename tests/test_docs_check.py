@@ -466,6 +466,38 @@ class DocsCheckTest(unittest.TestCase):
         self.assertIn("AGT001", self.codigos(dados))
 
 
+    # --- 1.5.1: layout antigo inteiro vale como está ------------------------------------------
+
+    def test_layout_antigo_inteiro_e_um_aviso_so(self):
+        escrever(self.raiz, {
+            "AGENTS.md": "Antes de codar, leia docs/01-onboarding.md\n",
+            "README.md": "Veja docs/03-architecture.md e docs/11-trd.md\n",
+            "docs/01-onboarding.md": LINHAS, "docs/05-setup.md": LINHAS,
+            "docs/03-architecture.md": LINHAS, "docs/06-quality.md": LINHAS,
+            "docs/08-memory.md": LINHAS, "docs/11-trd.md": LINHAS,
+            "docs/deploy/coolify.md": LINHAS,
+            "src/api/rota.ts": "import express from 'express'\n",
+            "Dockerfile": "FROM node\n",
+        })
+        _, dados = self.rodar()
+        cods = [a["codigo"] for a in dados["achados"]]
+        self.assertEqual(cods.count("MIG003"), 1, dados["achados"])
+        self.assertFalse({"MIG001", "MIG002"} & set(cods), dados["achados"])
+        nuc = {a["arquivo"] for a in dados["achados"] if a["codigo"] == "NUC001"}
+        # só falta o que não tem equivalente no layout antigo
+        self.assertEqual(nuc, {"docs/INDEX.md", "docs/architecture/adr/0000-template.md"})
+        self.assertFalse(self.tem(dados, "seção 3", "trd.md", sev="aviso"), dados["achados"])
+        self.assertFalse(self.tem(dados, "seção 3", "release.md", sev="aviso"), dados["achados"])
+
+    def test_migracao_pela_metade_continua_erro(self):
+        arqs = conforme()
+        arqs["docs/11-trd.md"] = LINHAS
+        escrever(self.raiz, arqs)
+        _, dados = self.rodar()
+        cods = {a["codigo"] for a in dados["achados"]}
+        self.assertIn("MIG001", cods)
+        self.assertNotIn("MIG003", cods)
+
     # --- 1.3.0: modelos prontos e seção 15 em arquivo próprio --------------------------------
 
     def test_templates_iguais_a_secao_7(self):

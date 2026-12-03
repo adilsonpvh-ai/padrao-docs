@@ -39,6 +39,11 @@ RE_NUMERADO = re.compile(rf"(?<![\w-])\d\d-({NOMES_ANTIGOS})\.md\b")
 NUCLEO = ["INDEX.md", "00-getting-started/onboarding.md", "00-getting-started/setup.md",
           "architecture/overview.md", "operations/quality.md",
           "architecture/adr/0000-template.md", "work/memory.md"]
+# Nomes que valem pelo doc do padrão em outro layout (mapa da seção 10); o padrão é o próprio nome
+EQUIVALENTES = {"architecture/overview.md": ("overview", "architecture"),
+                "architecture/fluxos.md": ("fluxos", "fluxo"),
+                "operations/runbooks/release.md": ("release", "deploy-rollback", "deploy")}
+RE_PREFIXO_NUM = re.compile(r"^\d\d-")
 
 # Capacidade -> (doc exigido, padrões de caminho, padrões de import/uso)
 CAPACIDADES = {
@@ -65,7 +70,7 @@ SINAIS_RELEASE = ["Dockerfile", "docker-compose.yml", "compose.yaml", "vercel.js
                   "*.csproj", "*.tf", "platformio.ini"]
 
 
-__version__ = "1.5.0"
+__version__ = "1.5.1"
 
 # Código estável por checagem: serve para --ignore, para CI e para tradução futura.
 # (regra, início do texto do problema) -> código. Mudar um código é mudança incompatível.
@@ -73,6 +78,7 @@ CODIGOS = [
     ("estrutura", "Pasta docs/ não existe", "EST001"),
     ("migração", "Arquivo com nome numerado", "MIG001"),
     ("migração", "Referência ao nome antigo", "MIG002"),
+    ("migração", "Layout numerado antigo", "MIG003"),
     ("regra 5", "Módulo usa nome antigo", "MOD001"),
     ("regra 5", "Módulo sem INDEX", "MOD002"),
     ("núcleo", "Arquivo do núcleo ausente", "NUC001"),
@@ -234,6 +240,20 @@ def ler_index(texto: str) -> list[tuple[list[str], str, str]]:
     return linhas
 
 
+def achar_doc(docs: Path, padrao: str) -> Path | None:
+    """O doc no caminho do padrão ou, noutro layout, o equivalente em qualquer pasta de docs/
+    (com ou sem número na frente): o conteúdo existe, só mora em outro lugar."""
+    if (docs / padrao).exists():
+        return docs / padrao
+    aceitos = EQUIVALENTES.get(padrao, (Path(padrao).stem.lower(),))
+    for p in sorted(docs.rglob("*.md")) if docs.is_dir() else []:
+        rel = p.relative_to(docs).as_posix()
+        # módulo tem os próprios overview/fluxos (regra 5); não valem pelo doc da raiz
+        if not rel.startswith("modules/") and RE_PREFIXO_NUM.sub("", p.stem.lower()) in aceitos:
+            return p
+    return None
+
+
 def checar_docs(raiz: Path, todos: list[str]) -> tuple[list[Achado], dict]:
     A: list[Achado] = []
     docs = raiz / "docs"
@@ -247,10 +267,18 @@ def checar_docs(raiz: Path, todos: list[str]) -> tuple[list[Achado], dict]:
     ctx["docs_texto"] = "\n".join(ler(p) for p in mds)
     reais = Caminhos(list(todos) + [p.relative_to(raiz).as_posix() for p in mds])
 
-    # Nomes numerados e módulos fora do lugar (seção 10)
+    # Nomes numerados e módulos fora do lugar (seção 10). Layout antigo inteiro (nenhum doc do
+    # núcleo no lugar novo) é válido até o dono pedir a migração: um aviso só, sem cascata.
+    numerados = [p for p in mds if RE_PREFIXO_NUM.match(p.name)]
+    legado = bool(numerados) and not any((docs / n).exists() for n in NUCLEO)
+    if legado:
+        A.append(Achado("aviso", "migração", "docs/",
+                        f"Layout numerado antigo ({len(numerados)} arquivos). Vale como está: "
+                        "os docs equivalentes contam para núcleo e capacidades.",
+                        "Migrar só se o dono do projeto pedir (seção 10)."))
     for p in mds:
         rel = p.relative_to(raiz).as_posix()
-        if re.match(r"\d\d-", p.name):
+        if RE_PREFIXO_NUM.match(p.name) and not legado:
             A.append(Achado("erro", "migração", rel, "Arquivo com nome numerado do layout antigo.",
                             "Mover com git mv conforme o mapa da seção 10."))
         if "/modules/" in "/" + rel and p.name in ("architecture.md", "fluxo.md"):
@@ -263,7 +291,7 @@ def checar_docs(raiz: Path, todos: list[str]) -> tuple[list[Achado], dict]:
 
     # Núcleo
     for n in NUCLEO:
-        if not (docs / n).exists():
+        if not achar_doc(docs, n):
             A.append(Achado("erro", "núcleo", f"docs/{n}", "Arquivo do núcleo ausente.",
                             "Criar com dado real do projeto (seção 9)."))
 
@@ -377,9 +405,9 @@ def checar_docs(raiz: Path, todos: list[str]) -> tuple[list[Achado], dict]:
                         "Acrescentar: 'Antes de codar, leia docs/INDEX.md'."))
 
     # Referências ao layout antigo fora do ADR 0001 e de planos datados
-    for rel in todos:
-        # ADR da migração, planos datados e diário (memory.md) são histórico: citam nomes antigos
-        if rel.startswith(("docs/architecture/adr/0001", "docs/superpowers/")) or rel.endswith("work/memory.md"):
+    for rel in ([] if legado else todos):  # no layout antigo, citar 01-x.md é citar o arquivo certo
+        # ADR (o da migração pode ter qualquer número), planos datados e diário são histórico
+        if rel.startswith(("docs/architecture/adr/", "docs/superpowers/")) or rel.endswith("work/memory.md"):
             continue
         if Path(rel).suffix.lower() not in EXT_CODIGO | {".md", ".json", ".yml", ".yaml", ".txt"}:
             continue
@@ -609,7 +637,7 @@ def checar_capacidades(raiz: Path, todos: list[str], codigo: list[str], ctx: dic
     for nome, (ev, forte) in detectar_capacidades(raiz, codigo).items():
         doc = CAPACIDADES[nome][0]
         sit = ctx["index"].get(doc)
-        if (docs / doc).exists() or sit == "pendente":
+        if achar_doc(docs, doc) or sit == "pendente":
             continue
         problema = (f"Código tem '{nome}' ({', '.join(ev)}), mas INDEX marca n/a."
                     if sit == "na" else f"Código tem '{nome}' ({', '.join(ev)}) e não há {doc}.")
@@ -624,8 +652,9 @@ def checar_capacidades(raiz: Path, todos: list[str], codigo: list[str], ctx: dic
     pkg = ler(raiz / "package.json")
     if pkg and not re.search(r'"private"\s*:\s*true', pkg):  # pacote npm publicável
         release.append("package.json")
-    tem_release = any((docs / "operations/runbooks" / n).exists()
-                      for n in ("release.md", "deploy-rollback.md"))
+    # runbook de release noutro layout: NN-release.md, docs/deploy.md ou uma pasta docs/deploy/
+    tem_release = bool(achar_doc(docs, "operations/runbooks/release.md")) or any(
+        (docs / d).is_dir() for d in ("deploy", "release", "operations/runbooks/release"))
     if release and not tem_release and ctx["index"].get("operations/runbooks/release.md") != "pendente":
         A.append(Achado("aviso", "seção 3", "docs/operations/runbooks/release.md",
                         f"Há sinais de entrega ({', '.join(release[:3])}) e não há runbook de release.",
