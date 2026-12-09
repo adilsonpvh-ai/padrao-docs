@@ -17,6 +17,7 @@ Módulos: <lista ou nenhum>
 | interface               | product/design.md                      | n/a: CLI simples      |
 | token, componente visual| product/design-system.md               | n/a: sem UI própria   |
 | segurança, segredo      | operations/security.md                 | ok                    |
+| código de erro          | operations/erros.md                    | ok                    |
 | teste, critério         | operations/quality.md                  | ok                    |
 | publicar, reverter      | operations/runbooks/release.md         | NÃO TESTADO           |
 | restaurar dados         | operations/runbooks/backup-restore.md  | pendente (tarefa 12)  |

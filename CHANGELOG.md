@@ -2,6 +2,26 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e versões em [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.6.0] - 2026-12-09
+
+### Adicionado
+- **Catálogo de erros**: o novo doc `docs/operations/erros.md` (modelo 7.5, tipo [D]) é o único lugar dos códigos de erro do sistema. Cada linha diz o que o código significa, onde ocorre (o arquivo entre crases), a causa provável e o que fazer. Uma seção "Erros sem código" registra os pontos que lançam erro sem código e a decisão sobre cada um. Ele entra na seção 3 (capacidade), na 9 (conteúdo mínimo) e no modelo do INDEX.
+- O verificador acha os códigos de erro em qualquer linguagem:
+  - texto entre aspas numa linha de erro (`throw`, `raise`, `Error`, `code`, `panic`...);
+  - membro de enum em arquivo de erros (`errors.ts`, `erros.py`, `error_codes.go`).
+- O padrão da busca vem da linha "Padrão dos códigos" do catálogo. Sem essa linha, vale `AUTH-001`, `E1001` e `MAIUSCULAS_COM_SUBLINHADO`, excluindo nomes de algoritmo e códigos de terceiros, como os status do gRPC.
+- Novos achados:
+  - `ERR001`: há códigos de erro e não há catálogo;
+  - `ERR002`: código fora do catálogo, com a indicação de arquivo e linha;
+  - `ERR003`: código do catálogo que não existe mais;
+  - `ERR004`: "Onde ocorre" não aponta para onde o código está;
+  - `ERR005`: linha incompleta ou regex inválida;
+  - `ERR006`: erro lançado sem código (`new Error("...")`, `raise X("...")`, `panic`, `errors.New`) fora de "Erros sem código".
+- Testes e fixtures ficam fora da varredura.
+
+### Mudou
+- Os códigos de saída de CLI saem do `trd.md` e vão para o `erros.md` (regra 1).
+
 ## [1.5.1] - 2026-12-03
 
 ### Corrigido

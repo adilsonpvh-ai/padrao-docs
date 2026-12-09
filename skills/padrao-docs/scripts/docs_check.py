@@ -42,7 +42,8 @@ NUCLEO = ["INDEX.md", "00-getting-started/onboarding.md", "00-getting-started/se
 # Nomes que valem pelo doc do padrão em outro layout (mapa da seção 10); o padrão é o próprio nome
 EQUIVALENTES = {"architecture/overview.md": ("overview", "architecture"),
                 "architecture/fluxos.md": ("fluxos", "fluxo"),
-                "operations/runbooks/release.md": ("release", "deploy-rollback", "deploy")}
+                "operations/runbooks/release.md": ("release", "deploy-rollback", "deploy"),
+                "operations/erros.md": ("erros", "errors", "codigos-de-erro", "error-codes")}
 RE_PREFIXO_NUM = re.compile(r"^\d\d-")
 
 # Capacidade -> (doc exigido, padrões de caminho, padrões de import/uso)
@@ -70,7 +71,7 @@ SINAIS_RELEASE = ["Dockerfile", "docker-compose.yml", "compose.yaml", "vercel.js
                   "*.csproj", "*.tf", "platformio.ini"]
 
 
-__version__ = "1.5.1"
+__version__ = "1.6.0"
 
 # Código estável por checagem: serve para --ignore, para CI e para tradução futura.
 # (regra, início do texto do problema) -> código. Mudar um código é mudança incompatível.
@@ -125,6 +126,14 @@ CODIGOS = [
     ("regra 2", "Função citada não existe", "CON006"),
     ("cobertura", "Nó central", "COB002"),
     ("graphify", "Grafo é do HEAD", "GRF005"),
+    # 1.6.0: catálogo de erros
+    ("catálogo de erros", "Código tem", "ERR001"),
+    ("catálogo de erros", "Código de erro fora do catálogo", "ERR002"),
+    ("catálogo de erros", "Código do catálogo não aparece", "ERR003"),
+    ("catálogo de erros", "'Onde ocorre' não aponta", "ERR004"),
+    ("catálogo de erros", "Linha do catálogo incompleta", "ERR005"),
+    ("catálogo de erros", "Padrão dos códigos inválido", "ERR005"),
+    ("catálogo de erros", "Erro lançado sem código", "ERR006"),
 ]
 
 
@@ -735,7 +744,7 @@ def checar_grafo(raiz: Path, grafo: Path, ctx: dict) -> tuple[list[Achado], list
 # --- 1.4.0: cruzamentos mais finos entre docs, código e o grafo ------------------------------
 
 DOCS_DESCRITIVOS = {"onboarding.md", "setup.md", "overview.md", "trd.md", "banco-de-dados.md",
-                    "design-system.md"}   # [D]: o código vence, então citação velha é erro do doc
+                    "design-system.md", "erros.md"}   # [D]: o código vence, então citação velha é erro do doc
 MIN_GRAU_CENTRAL = 5                      # abaixo disso o "nó central" é ruído
 MAX_CENTRAIS = 5
 NOMES_GENERICOS = {"init", "main", "setup", "run", "render", "start", "stop", "load", "handle",
@@ -831,6 +840,152 @@ def checar_simbolos(raiz: Path, codigo: list[str], ctx: dict) -> list[Achado]:
             for rel, n, s in citados if s not in existentes]
 
 
+# --- 1.6.0: catálogo de erros (operations/erros.md, modelo 7.5) ------------------------------
+DOC_ERROS = "operations/erros.md"
+# Sem "Padrão dos códigos" no catálogo: AUTH-001, PAG.12, E1001, USUARIO_NAO_ENCONTRADO
+RE_COD_PADRAO = r"[A-Z][A-Z0-9]{0,9}[-_.]\d{2,5}|E\d{3,5}|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+"
+RE_LITERAL = re.compile(r"[\"'`]([A-Za-z0-9_.\-]{2,48})[\"'`]")
+# Linha que fala de erro em qualquer linguagem; fora dela, texto em maiúsculas não é código de erro
+RE_LINHA_ERRO = re.compile(r"throw|raise|error|exception|errno|erro|\berr\b|code|c[oó]digo|"
+                           r"panic|reject|abort|fail|falha|bail", re.I)
+RE_ARQ_ERROS = re.compile(r"erro|error|(^|[_.-])errs?($|[_.-])", re.I)  # errors.ts, erros.py...
+# membro de enum com valor literal (X = 1001, X: 'X', X("msg"), X,); "const X = {" é variável
+RE_MEMBRO = re.compile(r"^\s*(?:case\s+)?([A-Z][A-Z0-9_]{2,})\s*(?:[:=]\s*[\"'\d-]|\(|,|$)")
+# Só no padrão da seção 16: nome de algoritmo/norma e códigos de terceiros que o sistema só trata
+RE_NAO_E_CODIGO = re.compile(
+    r"(SHA|AES|RSA|ISO|UTF|HMAC|MD|CRC|RFC|TLS|SSL|HTTP|IPV|ECDSA|PBKDF|HS|RS|ES|PS|DES|CP|X)[-_.]?\d+"
+    r"|EAI_[A-Z]+|CANCELLED|UNKNOWN|INVALID_ARGUMENT|DEADLINE_EXCEEDED|NOT_FOUND|ALREADY_EXISTS"
+    r"|PERMISSION_DENIED|RESOURCE_EXHAUSTED|FAILED_PRECONDITION|ABORTED|OUT_OF_RANGE"
+    r"|UNIMPLEMENTED|INTERNAL|UNAVAILABLE|DATA_LOSS|UNAUTHENTICATED")
+RE_LANCA_SEM_COD = re.compile(
+    r"\bnew\s+\\?[\w\\.]*(?:Error|Exception)\s*\(\s*f?[\"'`]"            # JS, TS, Java, C#, PHP
+    r"|\braise\s+(?:\w+(?:Error|Exception)\s*[(,]\s*)?f?[\"']"          # Python, Ruby
+    r"|\b(?:panic|bail|anyhow)!?\(\s*\"|\berrors\.New\(\s*\"|\bfmt\.Errorf\(\s*\"")  # Go, Rust
+RE_TESTE = re.compile(r"(^|/)(tests?|__tests__|spec|specs|fixtures?|mocks?)/|"
+                      r"[._-](test|spec)\.\w+$|(^|/)test_[^/]+$")
+MAX_LINHAS_CITADAS = 5
+
+
+def codigos_de_erro(raiz: Path, codigo: list[str], padrao: str
+                    ) -> tuple[dict[str, list[tuple[str, int]]], dict[str, list[int]]]:
+    """Código de erro -> [(arquivo, linha)] e arquivo -> linhas que lançam erro sem código."""
+    rc = re.compile(padrao)
+    if padrao == RE_COD_PADRAO:  # padrão declarado pelo projeto vale como está, sem exclusões
+        rc = re.compile(rf"(?!(?:{RE_NAO_E_CODIGO.pattern})$)(?:{padrao})")
+    cods: dict[str, list[tuple[str, int]]] = defaultdict(list)
+    sem: dict[str, list[int]] = defaultdict(list)
+    for rel in codigo:
+        if RE_TESTE.search(rel):
+            continue  # teste cita código de erro para conferir, não para lançar
+        try:
+            if (raiz / rel).stat().st_size > MAX_BYTES:
+                continue
+        except OSError:
+            continue
+        de_erros = bool(RE_ARQ_ERROS.search(Path(rel).stem))
+        for i, l in enumerate(ler(raiz / rel).splitlines(), 1):
+            achou = []
+            if de_erros or RE_LINHA_ERRO.search(l):
+                achou = [m for m in RE_LITERAL.findall(l) if rc.fullmatch(m)]
+            if de_erros and (m := RE_MEMBRO.match(l)) and rc.fullmatch(m.group(1)):
+                achou.append(m.group(1))  # enum numérico: USUARIO_NAO_ENCONTRADO = 1001
+            for c in dict.fromkeys(achou):
+                cods[c].append((rel, i))
+            if not achou and RE_LANCA_SEM_COD.search(l):
+                sem[rel].append(i)
+    return cods, sem
+
+
+def ler_catalogo(texto: str) -> tuple[str | None, list[tuple[int, str, str, str]]]:
+    """Regex declarada e linhas (nº, código, significado, onde) das tabelas com coluna Código."""
+    m = re.search(r"Padr[ãa]o dos c[óo]digos:\s*`([^`]+)`", texto)
+    linhas, cols = [], None
+    for n, l in enumerate(texto.splitlines(), 1):
+        if not l.lstrip().startswith("|"):
+            cols = None  # tabela acabou
+            continue
+        cel = [c.strip() for c in l.strip().strip("|").split("|")]
+        baixo = [c.lower() for c in cel]
+        if baixo and baixo[0] in ("código", "codigo", "code"):
+            sig = next((i for i, c in enumerate(baixo) if "signific" in c or "meaning" in c), None)
+            onde = next((i for i, c in enumerate(baixo) if "onde" in c or "where" in c), None)
+            cols = (sig, onde)
+            continue
+        if cols is None or not set(l.strip()) - set("|-: "):
+            continue
+        def celula(i: int | None) -> str:
+            return cel[i] if i is not None and i < len(cel) else ""
+        linhas.append((n, cel[0].strip("`* "), celula(cols[0]), celula(cols[1])))
+    return (m.group(1) if m else None), linhas
+
+
+def checar_erros(raiz: Path, codigo: list[str], ctx: dict) -> list[Achado]:
+    """Seção 3 e modelo 7.5: todo código de erro do sistema no catálogo, com significado e local."""
+    A: list[Achado] = []
+    regra = "catálogo de erros"
+    doc = achar_doc(raiz / "docs", DOC_ERROS)
+    rel_doc = doc.relative_to(raiz).as_posix() if doc else f"docs/{DOC_ERROS}"
+    texto = ler(doc) if doc else ""
+    declarado, linhas = ler_catalogo(texto)
+    padrao = RE_COD_PADRAO
+    if declarado:
+        try:
+            re.compile(declarado)
+            padrao = declarado
+        except re.error as e:
+            A.append(Achado("aviso", regra, rel_doc, f"Padrão dos códigos inválido ({e}): {declarado}",
+                            "Corrigir a regex; até lá vale o padrão da seção 16."))
+    no_codigo, sem = codigos_de_erro(raiz, codigo, padrao)
+
+    if not doc:
+        sit = ctx["index"].get(DOC_ERROS)
+        if no_codigo and sit != "pendente":
+            ex = ", ".join(f"{c} ({no_codigo[c][0][0]}:{no_codigo[c][0][1]})"
+                           for c in sorted(no_codigo)[:3])
+            extra = ", mas INDEX marca n/a" if sit == "na" else f" e não há {DOC_ERROS}"
+            A.append(Achado("aviso", regra, rel_doc,
+                            f"Código tem {len(no_codigo)} código(s) de erro ({ex}){extra}.",
+                            "Criar o catálogo pelo modelo 7.5 ou marcar pendente no INDEX."))
+        return A
+
+    no_doc = set()
+    for n, cod, sig, onde in linhas:
+        no_doc.add(cod)
+        citados = [c.split(":")[0].strip() for c in re.findall(r"`([^`]+)`", onde)]
+        if not sig or not citados:
+            A.append(Achado("aviso", regra, rel_doc,
+                            f"Linha do catálogo incompleta: {cod} sem "
+                            + ("'O que significa'" if not sig else "arquivo entre crases em 'Onde ocorre'"),
+                            "Preencher pelo modelo 7.5.", linha=n))
+        locais = no_codigo.get(cod)
+        if not locais:
+            A.append(Achado("aviso", regra, rel_doc, f"Código do catálogo não aparece no código: {cod}",
+                            "Doc [D]: remover a linha ou corrigir o código.", linha=n))
+            continue
+        arquivos = {a for a, _ in locais}
+        if citados and not any(a == c or a.endswith("/" + c.lstrip("./")) for a in arquivos for c in citados):
+            onde_esta = ", ".join(f"{a}:{i}" for a, i in locais[:3])
+            A.append(Achado("aviso", regra, rel_doc,
+                            f"'Onde ocorre' não aponta onde {cod} está: {onde_esta}",
+                            "Atualizar 'Onde ocorre' com os arquivos que lançam o código.", linha=n))
+    for cod in sorted(set(no_codigo) - no_doc):
+        (arq, i), total = no_codigo[cod][0], len(no_codigo[cod])
+        A.append(Achado("aviso", regra, arq,
+                        f"Código de erro fora do catálogo: {cod} ({total} local(is))",
+                        f"Acrescentar a linha em {rel_doc}: o que significa, onde ocorre, causa e o que fazer.",
+                        linha=i))
+    secao = re.split(r"^##\s*Erros sem c[óo]digo\s*$", texto, flags=re.M | re.I)
+    justificados = secao[1] if len(secao) > 1 else ""
+    for arq, ns in sorted(sem.items()):
+        if arq in justificados:
+            continue
+        mostra = ", ".join(map(str, ns[:MAX_LINHAS_CITADAS])) + ("..." if len(ns) > MAX_LINHAS_CITADAS else "")
+        A.append(Achado("aviso", regra, arq, f"Erro lançado sem código: {len(ns)} ponto(s), linhas {mostra}",
+                        f"Dar um código e catalogar, ou registrar em 'Erros sem código' de {rel_doc}.",
+                        linha=ns[0]))
+    return A
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("raiz")
@@ -868,6 +1023,7 @@ def main() -> int:
     if (raiz / "docs").is_dir():  # abaixo do limiar (sem docs/) não se cobra doc por capacidade
         achados += checar_capacidades(raiz, todos, codigo, ctx)
         achados += checar_simbolos(raiz, codigo, ctx)
+        achados += checar_erros(raiz, codigo, ctx)
 
     ignorar = tuple(c.strip().upper() for c in a.ignore.split(",") if c.strip())
     if ignorar:

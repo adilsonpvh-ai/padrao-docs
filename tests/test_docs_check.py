@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections import defaultdict
 from datetime import date
 from pathlib import Path
 
@@ -497,6 +498,77 @@ class DocsCheckTest(unittest.TestCase):
         cods = {a["codigo"] for a in dados["achados"]}
         self.assertIn("MIG001", cods)
         self.assertNotIn("MIG003", cods)
+
+    # --- 1.6.0: catálogo de erros --------------------------------------------------------------
+
+    CODIGO_COM_ERROS = {
+        "src/auth/sessao.ts": "export function validar(t) {\n"
+                              "  if (!t) throw new AppError('AUTH-001', 'Sessão expirada');\n}\n",
+        "src/pedidos/fechar.ts": "if (bloqueado) throw new AppError('PED-010');\n"
+                                 "throw new Error('falhou sem código');\n",
+        "src/errors.ts": "export enum Erro {\n  USUARIO_BLOQUEADO = 1001,\n}\n"
+                         "const MENSAGENS = {\n};\n",
+        "src/hash.ts": "const h = digest('SHA-256'); if (!h) throw new Error('hash falhou');\n",
+        "src/legado.py": "raise ValueError('sem código, mas justificado')\n",
+        "tests/sessao.test.ts": "expect(() => x()).toThrow('AUTH-999');\n",
+    }
+
+    def test_codigo_de_erro_sem_catalogo(self):
+        arqs = conforme()
+        arqs.update(self.CODIGO_COM_ERROS)
+        escrever(self.raiz, arqs)
+        _, dados = self.rodar()
+        err = [a for a in dados["achados"] if a["codigo"] == "ERR001"]
+        self.assertEqual(len(err), 1, dados["achados"])
+        self.assertIn("3 código(s) de erro", err[0]["problema"])  # AUTH-001, PED-010, USUARIO_BLOQUEADO
+        self.assertNotIn("ERR006", {a["codigo"] for a in dados["achados"]})  # sem catálogo não cobra
+
+    def test_catalogo_confere_codigo_local_e_significado(self):
+        arqs = conforme()
+        arqs.update(self.CODIGO_COM_ERROS)
+        arqs["docs/INDEX.md"] = INDEX_OK + "| código de erro | operations/erros.md | ok |\n"
+        arqs["docs/operations/erros.md"] = (
+            "# Catálogo de erros\n\n"
+            "| Código | O que significa | Onde ocorre | Causa provável | O que fazer |\n"
+            "|---|---|---|---|---|\n"
+            "| AUTH-001 | Sessão expirada | `src/auth/sessao.ts` (validar) | token velho | entrar |\n"
+            "| PED-010 | Pedido bloqueado | `src/outro.ts` | x | y |\n"
+            "| USUARIO_BLOQUEADO |  | `src/errors.ts` | x | y |\n"
+            "| PAG-002 | Pagamento recusado | `src/pag.ts` | x | y |\n\n"
+            "## Erros sem código\n| Onde | O que lança | Decisão |\n|---|---|---|\n"
+            "| `src/legado.py` | ValueError | uso interno |\n")
+        arqs["src/pedidos/novo.ts"] = "throw new AppError('PED-404');\n"
+        escrever(self.raiz, arqs)
+        _, dados = self.rodar()
+        por = defaultdict(list)
+        for a in dados["achados"]:
+            if a["codigo"].startswith("ERR"):
+                por[a["codigo"]].append(a)
+        self.assertNotIn("ERR001", por)
+        self.assertEqual([(a["arquivo"], a["linha"]) for a in por["ERR002"]], [("src/pedidos/novo.ts", 1)])
+        self.assertEqual(len(por["ERR003"]), 1)
+        self.assertIn("PAG-002", por["ERR003"][0]["problema"])
+        self.assertEqual(len(por["ERR004"]), 1)
+        self.assertIn("src/pedidos/fechar.ts:1", por["ERR004"][0]["problema"])
+        self.assertEqual(len(por["ERR005"]), 1)
+        self.assertIn("USUARIO_BLOQUEADO", por["ERR005"][0]["problema"])
+        # erro sem código: fechar.ts e hash.ts sim; legado.py está justificado; teste não entra
+        self.assertEqual(sorted(a["arquivo"] for a in por["ERR006"]), ["src/hash.ts", "src/pedidos/fechar.ts"])
+        self.assertFalse(any("SHA-256" in a["problema"] or "AUTH-999" in a["problema"]
+                             for a in dados["achados"]), dados["achados"])
+
+    def test_catalogo_com_padrao_proprio(self):
+        arqs = conforme()
+        arqs["src/api.go"] = 'return fmt.Errorf("x"); err := NewErr("ERR123")\nlog("PED-010 error")\n'
+        arqs["docs/INDEX.md"] = INDEX_OK + "| código de erro | operations/erros.md | ok |\n"
+        arqs["docs/operations/erros.md"] = (
+            "# Catálogo\nPadrão dos códigos: `ERR\\d{3}`\n\n"
+            "| Código | O que significa | Onde ocorre |\n|---|---|---|\n"
+            "| ERR123 | Falha na API | `src/api.go` |\n")
+        escrever(self.raiz, arqs)
+        _, dados = self.rodar()
+        cods = {a["codigo"] for a in dados["achados"]}
+        self.assertFalse({"ERR001", "ERR002", "ERR003", "ERR004", "ERR005"} & cods, dados["achados"])
 
     # --- 1.3.0: modelos prontos e seção 15 em arquivo próprio --------------------------------
 
