@@ -930,7 +930,7 @@ def ler_catalogo(texto: str) -> tuple[str | None, list[tuple[int, str, str, str]
     linhas, cols, cerca = [], None, ""
     for n, l in enumerate(texto.splitlines(), 1):
         # tabela de exemplo dentro de bloco de código não é catálogo; fecha só com cerca igual
-        if f := re.match(r"\s*(`{3,}|~{3,})(.*)", l):
+        if f := re.match(r" {0,3}(`{3,}|~{3,})(.*)", l):  # 4+ espaços é código indentado
             if not cerca:
                 cerca = f.group(1)
             elif f.group(1)[0] == cerca[0] and len(f.group(1)) >= len(cerca) and not f.group(2).strip():
