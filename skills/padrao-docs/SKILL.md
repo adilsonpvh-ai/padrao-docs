@@ -28,7 +28,7 @@ tarefa pede (o índice no topo do arquivo lista todas).
 | Migrar layout numerado antigo | 10 (+ 3, 7, 8, 9 e 11 para os itens novos) |
 | Estrutura de pastas do código | 15, que fica em `references/pastas-por-tipo.md` |
 | Reorganizar pastas existentes por camada (backend, frontend, public) e por feature (login, menu...) | `references/organizar-pastas.md`, depois 15 |
-| Catalogar os códigos de erro do sistema (o que cada um significa e onde ocorre) | 3, 7.5, 9 (`erros.md`) e 16 (ERR001-006). Sem catálogo, o verificador só conta os códigos e mostra 3 (ERR001): crie `erros.md` pelo modelo, mesmo com a tabela vazia, troque a regex de exemplo em "Padrão dos códigos" pela do projeto (ou apague a linha) e rode de novo; aí ele lista cada código fora do catálogo (ERR002) e os arquivos que lançam erro sem código (ERR006, até 5 linhas por arquivo) |
+| Catalogar os códigos de erro do sistema (o que cada um significa e onde ocorre) | 3, 7.5, 9 (`erros.md`) e 16 (ERR001-006). Sem catálogo, o verificador só conta os códigos e mostra 3 (ERR001): crie `erros.md` pelo modelo, mesmo com a tabela vazia, troque a regex de exemplo em "Padrão dos códigos" pela do projeto (apague a linha só se o padrão da seção 16 cobrir todos os formatos de código do projeto) e rode de novo; aí ele lista cada código fora do catálogo (ERR002) e os arquivos que lançam erro sem código (ERR006, até 5 linhas por arquivo). ERR006 é heurístico (não vê, por exemplo, `throw new Error(` com a mensagem na linha seguinte): sem ERR006 não quer dizer catálogo completo; confira com Grep |
 | Release, rollback, ambientes | 5 e 6 |
 | Conferir o resultado | 16 |
 | Ajustar AGENTS.md / CLAUDE.md | 11 e 17 |

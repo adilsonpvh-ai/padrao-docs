@@ -624,7 +624,7 @@ class DocsCheckTest(unittest.TestCase):
                 "# Catálogo\n\n| **Código** | O que significa | Onde ocorre |\n|---|---|---|\n"
                 "| AUTH-001 | Sessão expirada | `./src/auth/sessao.ts:3` |\n"
                 "| PS-100 | Pagamento | `src/` |\n\n"
-                "```\n| Código | exemplo | `x.ts` |\n~~~\n| FAKE-001 | x | `x.ts` |\n```\n\n"
+                "```\n| Código | exemplo | `x.ts` |\n~~~\n```exemplo\n| FAKE-001 | x | `x.ts` |\n```\n\n"
                 "| Código | O que significa | Onde ocorre |\n|---|---|---|\n"
                 "| AUTH-001 | Repetido de propósito: a tabela depois da cerca é lida | `src/auth/` |\n\n"
                 "### Erros sem código (uso interno)\n| Onde |\n|---|\n| `src/legado.py` |\n\n"
