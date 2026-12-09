@@ -1,7 +1,9 @@
 ---
 name: padrao-docs
-description: Organiza, audita e migra a ESTRUTURA de documentação de um repositório (pasta docs/ com INDEX, ADR, runbooks, PRD, regras, onboarding) e a árvore de pastas do código por tipo de projeto (web, API, biblioteca, CLI, mobile, desktop, infra e redes, dados/ML, scripts, firmware); inclui o verificador docs_check.py, integrado ao graphify. Use quando o pedido for sobre o conjunto, mesmo sem dizer "padrão" ou "skill" - criar, organizar, auditar, sincronizar ou migrar docs/; decidir quais docs o projeto precisa e onde cada assunto mora; migrar layout numerado (01-onboarding.md...); criar ou reorganizar as pastas do código (backend, frontend, public, uma pasta por feature); conferir se os docs batem com o código; montar o catálogo de códigos de erro (operations/erros.md: o que cada erro significa e onde ocorre). NÃO use para escrever um artefato isolado (só um README, docstring, comentário, JSDoc, changelog ou o texto de um PRD sem mexer na estrutura) nem para site de documentação (Docusaurus, MkDocs). EN - docs/ structure, docs-vs-code audit, folder layout by feature; not for a single README or docstrings.
+description: Organiza, audita e migra a ESTRUTURA de documentação de um repositório (docs/ com INDEX, ADR, runbooks, PRD, regras, onboarding) e a árvore de pastas do código por tipo de projeto; inclui o verificador docs_check.py, integrado ao graphify. Use quando o pedido for sobre o conjunto, mesmo sem dizer "padrão" ou "skill" - criar, organizar, auditar, sincronizar ou migrar docs/; decidir quais docs o projeto precisa e onde cada assunto mora; migrar layout numerado (01-onboarding.md...); criar ou reorganizar as pastas do código (backend, frontend, public, uma pasta por feature); conferir se os docs batem com o código; montar o catálogo de códigos de erro (operations/erros.md: o que cada erro significa e onde ocorre). NÃO use para escrever um artefato isolado (só um README, docstring, comentário, JSDoc, changelog ou o texto de um PRD sem mexer na estrutura) nem para site de documentação (Docusaurus, MkDocs). EN - docs/ structure and audit; not for a single README.
 license: MIT
+metadata:
+  version: "1.6.1"
 ---
 
 # padrão docs/
@@ -26,7 +28,7 @@ tarefa pede (o índice no topo do arquivo lista todas).
 | Migrar layout numerado antigo | 10 (+ 3, 7, 8, 9 e 11 para os itens novos) |
 | Estrutura de pastas do código | 15, que fica em `references/pastas-por-tipo.md` |
 | Reorganizar pastas existentes por camada (backend, frontend, public) e por feature (login, menu...) | `references/organizar-pastas.md`, depois 15 |
-| Catalogar os códigos de erro do sistema (o que cada um significa e onde ocorre) | 3, 7.5, 9 (`erros.md`) e 16 (ERR001-006); rode o verificador para listar todos os códigos e os pontos que lançam erro sem código |
+| Catalogar os códigos de erro do sistema (o que cada um significa e onde ocorre) | 3, 7.5, 9 (`erros.md`) e 16 (ERR001-007). Sem catálogo, o verificador só conta os códigos e mostra 3 (ERR001): crie `erros.md` pelo modelo, mesmo com a tabela vazia, e rode de novo; aí ele lista cada código fora do catálogo (ERR002) e cada ponto que lança erro sem código (ERR006) |
 | Release, rollback, ambientes | 5 e 6 |
 | Conferir o resultado | 16 |
 | Ajustar AGENTS.md / CLAUDE.md | 11 e 17 |
@@ -62,8 +64,8 @@ ferramentas dependem deles.
 
 ### 3. Respeitar quem vence numa divergência
 
-- Doc descritivo [D] (onboarding, setup, overview, trd, banco-de-dados, design-system): o
-  código vence.
+- Doc descritivo [D] (onboarding, setup, overview, trd, banco-de-dados, design-system, erros): o
+  código vence. A árvore da seção 1 é a fonte das marcas [D]/[N] de cada arquivo.
   Corrija o doc.
 - Doc normativo [N] (prd, rules, fluxos, design, quality, security, ADR, runbooks): o doc
   vence. Não reescreva o texto para caber no código; abra uma tarefa e avise o usuário.

@@ -2,6 +2,37 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e versões em [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.6.1] - 2026-12-09
+
+Correções de uma revisão da skill e do verificador.
+
+### Corrigido
+- **Layout antigo:** criar `docs/INDEX.md` ou o template de ADR, como o NUC001 manda, não desfaz mais o layout numerado. Antes isso virava MIG001/MIG002 em cascata.
+- Só nome do mapa da seção 10 conta como layout antigo. `docs/work/12-reuniao.md` e planos em `superpowers/` não disparam mais MIG001/MIG003.
+- **Doc equivalente noutro layout:** não vale mais em `modules/`, `architecture/adr/`, `superpowers/`, `work/` nem `api/`. Exemplo: `docs/api/errors.md`, de códigos HTTP, deixa de virar o catálogo. O INDEX vale só em `docs/INDEX.md`.
+- **Catálogo de erros:**
+  - chamada quebrada em linhas (`throw new AppError(\n 'AUTH-001'`) agora é vista: para literal sozinho na linha, contam também as 2 de cima;
+  - `code` vale como palavra ou fim de nome (`reasonCode`, `error_code`) e `fail` só no começo de palavra, então `encode`, `decode` e `failover` não marcam a linha como de erro;
+  - siglas curtas (`ES-001`, `PS-100`, `MD-001`) voltam a contar como código;
+  - status do gRPC (`NOT_FOUND`, `INTERNAL`...) só são ignorados em linha que fala de status, gRPC ou Firestore;
+  - "Onde ocorre" aceita `./src/a.ts`, `src\a.ts`, `a.ts:12` e pasta (`src/`), sem ERR004 falso;
+  - a seção "Erros sem código" aceita `##` ou `###`, termina no próximo título e compara caminhos inteiros, não pedaços de texto;
+  - cabeçalho `**Código**` é reconhecido; tabela dentro de bloco de código e `\|` em célula não quebram mais a leitura;
+  - `ferro.py` e `terror.ts` não são mais tratados como arquivo de erros; `AppErrors.cs` passa a ser;
+  - `FooTest.java` e `FooSpec.kt` ficam fora da varredura.
+- **SKILL.md:**
+  - descrição com 969 caracteres, abaixo do limite de 1.024;
+  - versão no frontmatter;
+  - `erros` na lista de docs [D];
+  - o passo do catálogo agora diz o que o verificador mostra sem `erros.md`.
+- **Spec:**
+  - a Regra 1 ganhou a linha "Códigos de erro";
+  - a §16 diz que a migração ignora todos os ADRs, documenta OUT000 e as exclusões do padrão;
+  - o modelo de INDEX usa `pendente (T-12)` e não se contradiz mais.
+
+### Alterado
+- Regex inválida em "Padrão dos códigos" tem código próprio: **ERR007**. Antes era ERR005, o mesmo da linha incompleta. Quem usava `--ignore ERR005` para esconder isso precisa trocar para ERR007.
+
 ## [1.6.0] - 2026-12-09
 
 ### Adicionado

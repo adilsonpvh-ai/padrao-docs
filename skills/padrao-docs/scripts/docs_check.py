@@ -45,6 +45,9 @@ EQUIVALENTES = {"architecture/overview.md": ("overview", "architecture"),
                 "operations/runbooks/release.md": ("release", "deploy-rollback", "deploy"),
                 "operations/erros.md": ("erros", "errors", "codigos-de-erro", "error-codes")}
 RE_PREFIXO_NUM = re.compile(r"^\d\d-")
+# Pastas cujo .md não vale pelo doc do padrão (achar_doc) nem é nome numerado antigo (MIG001)
+FORA_DE_EQUIVALENTE = ("modules/", "architecture/adr/", "superpowers/", "work/", "api/")
+RE_NUMERADO_ANTIGO = re.compile(rf"^\d\d-({NOMES_ANTIGOS})\.md$")
 
 # Capacidade -> (doc exigido, padrões de caminho, padrões de import/uso)
 CAPACIDADES = {
@@ -71,7 +74,7 @@ SINAIS_RELEASE = ["Dockerfile", "docker-compose.yml", "compose.yaml", "vercel.js
                   "*.csproj", "*.tf", "platformio.ini"]
 
 
-__version__ = "1.6.0"
+__version__ = "1.6.1"
 
 # Código estável por checagem: serve para --ignore, para CI e para tradução futura.
 # (regra, início do texto do problema) -> código. Mudar um código é mudança incompatível.
@@ -132,7 +135,7 @@ CODIGOS = [
     ("catálogo de erros", "Código do catálogo não aparece", "ERR003"),
     ("catálogo de erros", "'Onde ocorre' não aponta", "ERR004"),
     ("catálogo de erros", "Linha do catálogo incompleta", "ERR005"),
-    ("catálogo de erros", "Padrão dos códigos inválido", "ERR005"),
+    ("catálogo de erros", "Padrão dos códigos inválido", "ERR007"),
     ("catálogo de erros", "Erro lançado sem código", "ERR006"),
 ]
 
@@ -254,11 +257,16 @@ def achar_doc(docs: Path, padrao: str) -> Path | None:
     (com ou sem número na frente): o conteúdo existe, só mora em outro lugar."""
     if (docs / padrao).exists():
         return docs / padrao
+    if padrao == "INDEX.md":  # INDEX de produto ou de módulo não é o INDEX de docs/
+        return None
     aceitos = EQUIVALENTES.get(padrao, (Path(padrao).stem.lower(),))
     for p in sorted(docs.rglob("*.md")) if docs.is_dir() else []:
         rel = p.relative_to(docs).as_posix()
-        # módulo tem os próprios overview/fluxos (regra 5); não valem pelo doc da raiz
-        if not rel.startswith("modules/") and RE_PREFIXO_NUM.sub("", p.stem.lower()) in aceitos:
+        # módulo tem os próprios overview/fluxos (regra 5); ADR, planos, diário e API têm outro
+        # assunto (docs/api/errors.md são códigos HTTP): só valem se o padrão mora ali
+        if any(rel.startswith(d) and not padrao.startswith(d) for d in FORA_DE_EQUIVALENTE):
+            continue
+        if RE_PREFIXO_NUM.sub("", p.stem.lower()) in aceitos:
             return p
     return None
 
@@ -278,8 +286,12 @@ def checar_docs(raiz: Path, todos: list[str]) -> tuple[list[Achado], dict]:
 
     # Nomes numerados e módulos fora do lugar (seção 10). Layout antigo inteiro (nenhum doc do
     # núcleo no lugar novo) é válido até o dono pedir a migração: um aviso só, sem cascata.
-    numerados = [p for p in mds if RE_PREFIXO_NUM.match(p.name)]
-    legado = bool(numerados) and not any((docs / n).exists() for n in NUCLEO)
+    # só nome do mapa da seção 10 fora de ADR/planos/diário/módulo: 12-reuniao.md não é layout antigo
+    numerados = [p for p in mds if RE_NUMERADO_ANTIGO.match(p.name)
+                 and not p.relative_to(docs).as_posix().startswith(FORA_DE_EQUIVALENTE)]
+    # INDEX e template de ADR não existem no layout antigo: criá-los (o NUC001 manda) não o desfaz
+    legado = bool(numerados) and not any(
+        (docs / n).exists() for n in NUCLEO if n not in ("INDEX.md", "architecture/adr/0000-template.md"))
     if legado:
         A.append(Achado("aviso", "migração", "docs/",
                         f"Layout numerado antigo ({len(numerados)} arquivos). Vale como está: "
@@ -287,7 +299,7 @@ def checar_docs(raiz: Path, todos: list[str]) -> tuple[list[Achado], dict]:
                         "Migrar só se o dono do projeto pedir (seção 10)."))
     for p in mds:
         rel = p.relative_to(raiz).as_posix()
-        if RE_PREFIXO_NUM.match(p.name) and not legado:
+        if p in numerados and not legado:
             A.append(Achado("erro", "migração", rel, "Arquivo com nome numerado do layout antigo.",
                             "Mover com git mv conforme o mapa da seção 10."))
         if "/modules/" in "/" + rel and p.name in ("architecture.md", "fluxo.md"):
@@ -846,23 +858,30 @@ DOC_ERROS = "operations/erros.md"
 RE_COD_PADRAO = r"[A-Z][A-Z0-9]{0,9}[-_.]\d{2,5}|E\d{3,5}|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+"
 RE_LITERAL = re.compile(r"[\"'`]([A-Za-z0-9_.\-]{2,48})[\"'`]")
 # Linha que fala de erro em qualquer linguagem; fora dela, texto em maiúsculas não é código de erro
-RE_LINHA_ERRO = re.compile(r"throw|raise|error|exception|errno|erro|\berr\b|code|c[oó]digo|"
-                           r"panic|reject|abort|fail|falha|bail", re.I)
-RE_ARQ_ERROS = re.compile(r"erro|error|(^|[_.-])errs?($|[_.-])", re.I)  # errors.ts, erros.py...
+RE_LINHA_ERRO = re.compile(r"throw|raise|error|exception|errno|erro|\berr\b|\bcode\b|_code\b|(?-i:[a-z]Code\b)|\bc[oó]digo|"
+                           r"panic|reject|abort|\bfail|falha|bail", re.I)  # \b: encode, failover
+JANELA_ERRO = 2  # linhas acima do literal que contam: throw new AppError(\n  'AUTH-001',
+RE_LITERAL_SOZINHO = re.compile(r"\s*[\"'`][^\"'`]*[\"'`]\s*[,)]?\s*$")
+# errors.ts, erros.py, AppErrors.cs, error-codes.ts; não ferro.py nem terror.ts
+RE_ARQ_ERROS = re.compile(r"(^|_)(erros?|errors?|errs?)($|_)", re.I)
 # membro de enum com valor literal (X = 1001, X: 'X', X("msg"), X,); "const X = {" é variável
 RE_MEMBRO = re.compile(r"^\s*(?:case\s+)?([A-Z][A-Z0-9_]{2,})\s*(?:[:=]\s*[\"'\d-]|\(|,|$)")
-# Só no padrão da seção 16: nome de algoritmo/norma e códigos de terceiros que o sistema só trata
+# Só no padrão da seção 16: nome de algoritmo/norma (siglas curtas como ES-001 ficam: podem ser
+# código do projeto) e códigos de terceiros que o sistema só trata
 RE_NAO_E_CODIGO = re.compile(
-    r"(SHA|AES|RSA|ISO|UTF|HMAC|MD|CRC|RFC|TLS|SSL|HTTP|IPV|ECDSA|PBKDF|HS|RS|ES|PS|DES|CP|X)[-_.]?\d+"
-    r"|EAI_[A-Z]+|CANCELLED|UNKNOWN|INVALID_ARGUMENT|DEADLINE_EXCEEDED|NOT_FOUND|ALREADY_EXISTS"
+    r"(SHA|AES|RSA|ISO|UTF|HMAC|MD5|CRC|RFC|TLS|SSL|HTTP|IPV|ECDSA|PBKDF)[-_.]?\d+|X\.509|EAI_[A-Z]+")
+# status do gRPC/Firestore: só não é código próprio quando a linha fala de gRPC/status
+RE_GRPC = re.compile(
+    r"CANCELLED|UNKNOWN|INVALID_ARGUMENT|DEADLINE_EXCEEDED|NOT_FOUND|ALREADY_EXISTS"
     r"|PERMISSION_DENIED|RESOURCE_EXHAUSTED|FAILED_PRECONDITION|ABORTED|OUT_OF_RANGE"
     r"|UNIMPLEMENTED|INTERNAL|UNAVAILABLE|DATA_LOSS|UNAUTHENTICATED")
+RE_LINHA_GRPC = re.compile(r"grpc|status|firestore|firebase", re.I)
 RE_LANCA_SEM_COD = re.compile(
     r"\bnew\s+\\?[\w\\.]*(?:Error|Exception)\s*\(\s*f?[\"'`]"            # JS, TS, Java, C#, PHP
     r"|\braise\s+(?:\w+(?:Error|Exception)\s*[(,]\s*)?f?[\"']"          # Python, Ruby
     r"|\b(?:panic|bail|anyhow)!?\(\s*\"|\berrors\.New\(\s*\"|\bfmt\.Errorf\(\s*\"")  # Go, Rust
 RE_TESTE = re.compile(r"(^|/)(tests?|__tests__|spec|specs|fixtures?|mocks?)/|"
-                      r"[._-](test|spec)\.\w+$|(^|/)test_[^/]+$")
+                      r"[._-](test|spec)\.\w+$|(^|/)test_[^/]+$|[a-z0-9](Tests?|Spec)\.\w+$")
 MAX_LINHAS_CITADAS = 5
 
 
@@ -882,11 +901,19 @@ def codigos_de_erro(raiz: Path, codigo: list[str], padrao: str
                 continue
         except OSError:
             continue
-        de_erros = bool(RE_ARQ_ERROS.search(Path(rel).stem))
-        for i, l in enumerate(ler(raiz / rel).splitlines(), 1):
+        partes = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", Path(rel).stem)  # AppErrors -> App_Errors
+        de_erros = bool(RE_ARQ_ERROS.search(re.sub(r"[-.]", "_", partes)))
+        texto = ler(raiz / rel).splitlines()
+        for i, l in enumerate(texto, 1):
             achou = []
-            if de_erros or RE_LINHA_ERRO.search(l):
-                achou = [m for m in RE_LITERAL.findall(l) if rc.fullmatch(m)]
+            # linhas de cima só contam para literal sozinho na linha (argumento de chamada quebrada);
+            # senão um "reject"/"failed" vizinho faria de DB_POOL_MAX um código de erro
+            sozinho = RE_LITERAL_SOZINHO.match(l)
+            janela = "\n".join(texto[max(0, i - 1 - (JANELA_ERRO if sozinho else 0)):i])
+            if de_erros or RE_LINHA_ERRO.search(janela):
+                achou = [m for m in RE_LITERAL.findall(l) if rc.fullmatch(m)
+                         and not (padrao == RE_COD_PADRAO and RE_GRPC.fullmatch(m)
+                                  and RE_LINHA_GRPC.search("\n".join([rel] + texto[max(0, i - 3):i])))]
             if de_erros and (m := RE_MEMBRO.match(l)) and rc.fullmatch(m.group(1)):
                 achou.append(m.group(1))  # enum numérico: USUARIO_NAO_ENCONTRADO = 1001
             for c in dict.fromkeys(achou):
@@ -899,13 +926,15 @@ def codigos_de_erro(raiz: Path, codigo: list[str], padrao: str
 def ler_catalogo(texto: str) -> tuple[str | None, list[tuple[int, str, str, str]]]:
     """Regex declarada e linhas (nº, código, significado, onde) das tabelas com coluna Código."""
     m = re.search(r"Padr[ãa]o dos c[óo]digos:\s*`([^`]+)`", texto)
-    linhas, cols = [], None
+    linhas, cols, cerca = [], None, False
     for n, l in enumerate(texto.splitlines(), 1):
-        if not l.lstrip().startswith("|"):
+        if l.lstrip().startswith(("```", "~~~")):
+            cerca = not cerca  # tabela de exemplo dentro de bloco de código não é catálogo
+        if cerca or not l.lstrip().startswith("|"):
             cols = None  # tabela acabou
             continue
-        cel = [c.strip() for c in l.strip().strip("|").split("|")]
-        baixo = [c.lower() for c in cel]
+        cel = [c.strip() for c in re.split(r"(?<!\\)\|", l.strip().strip("|"))]  # \| é texto
+        baixo = [c.lower().strip("*_` ") for c in cel]
         if baixo and baixo[0] in ("código", "codigo", "code"):
             sig = next((i for i, c in enumerate(baixo) if "signific" in c or "meaning" in c), None)
             onde = next((i for i, c in enumerate(baixo) if "onde" in c or "where" in c), None)
@@ -917,6 +946,19 @@ def ler_catalogo(texto: str) -> tuple[str | None, list[tuple[int, str, str, str]
             return cel[i] if i is not None and i < len(cel) else ""
         linhas.append((n, cel[0].strip("`* "), celula(cols[0]), celula(cols[1])))
     return (m.group(1) if m else None), linhas
+
+
+def caminho_citado(c: str) -> str:
+    """`./src\\a.ts:12` -> src/a.ts; letra de drive (C:\\...) não é número de linha."""
+    c = re.sub(r":\d+(?:-\d+)?$", "", c.strip()).replace("\\", "/")
+    return posixpath.normpath(c) + ("/" if c.endswith("/") else "")
+
+
+def mesmo_arquivo(real: str, citado: str) -> bool:
+    """O arquivo real é o citado, termina nele ou está na pasta citada (src/)."""
+    if citado.endswith("/"):
+        return real.startswith(citado) or ("/" + citado) in "/" + real
+    return real == citado or real.endswith("/" + citado)
 
 
 def checar_erros(raiz: Path, codigo: list[str], ctx: dict) -> list[Achado]:
@@ -951,7 +993,7 @@ def checar_erros(raiz: Path, codigo: list[str], ctx: dict) -> list[Achado]:
     no_doc = set()
     for n, cod, sig, onde in linhas:
         no_doc.add(cod)
-        citados = [c.split(":")[0].strip() for c in re.findall(r"`([^`]+)`", onde)]
+        citados = [caminho_citado(c) for c in re.findall(r"`([^`]+)`", onde)]
         if not sig or not citados:
             A.append(Achado("aviso", regra, rel_doc,
                             f"Linha do catálogo incompleta: {cod} sem "
@@ -963,7 +1005,7 @@ def checar_erros(raiz: Path, codigo: list[str], ctx: dict) -> list[Achado]:
                             "Doc [D]: remover a linha ou corrigir o código.", linha=n))
             continue
         arquivos = {a for a, _ in locais}
-        if citados and not any(a == c or a.endswith("/" + c.lstrip("./")) for a in arquivos for c in citados):
+        if citados and not any(mesmo_arquivo(a, c) for a in arquivos for c in citados):
             onde_esta = ", ".join(f"{a}:{i}" for a, i in locais[:3])
             A.append(Achado("aviso", regra, rel_doc,
                             f"'Onde ocorre' não aponta onde {cod} está: {onde_esta}",
@@ -974,10 +1016,11 @@ def checar_erros(raiz: Path, codigo: list[str], ctx: dict) -> list[Achado]:
                         f"Código de erro fora do catálogo: {cod} ({total} local(is))",
                         f"Acrescentar a linha em {rel_doc}: o que significa, onde ocorre, causa e o que fazer.",
                         linha=i))
-    secao = re.split(r"^##\s*Erros sem c[óo]digo\s*$", texto, flags=re.M | re.I)
-    justificados = secao[1] if len(secao) > 1 else ""
+    # seção "Erros sem código" (## ou ###, com ou sem complemento) até o próximo título
+    secao = re.search(r"^#{2,3}\s*Erros sem c[óo]digo\b[^\n]*$(.*?)(?=^#{1,3}\s|\Z)", texto, re.M | re.I | re.S)
+    justificados = [caminho_citado(c) for c in re.findall(r"`([^`]+)`", secao.group(1))] if secao else []
     for arq, ns in sorted(sem.items()):
-        if arq in justificados:
+        if any(mesmo_arquivo(arq, c) for c in justificados):
             continue
         mostra = ", ".join(map(str, ns[:MAX_LINHAS_CITADAS])) + ("..." if len(ns) > MAX_LINHAS_CITADAS else "")
         A.append(Achado("aviso", regra, arq, f"Erro lançado sem código: {len(ns)} ponto(s), linhas {mostra}",
