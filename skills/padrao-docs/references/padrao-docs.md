@@ -1,6 +1,6 @@
 # PADRÃO GLOBAL DE DOCUMENTAÇÃO docs/
 
-Versão: 1.6.0 · Revisão: 2026-12-09 · Licença: MIT  
+Versão: 1.6.1 · Revisão: 2026-12-09 · Licença: MIT  
 Vale para qualquer tipo de software e qualquer ambiente de execução.  
 Este arquivo é a especificação. Ele não altera nenhum projeto.  
 É a fonte única do padrão: as instruções do agente (AGENTS.md, CLAUDE.md) só apontam para cá  
@@ -284,7 +284,7 @@ o destino de cada um). Copie só o que o projeto precisa e preencha com dado rea
     | rodar, buildar, testar  | 00-getting-started/setup.md            | ok                    |
     | onde roda, dependências | architecture/overview.md               | ok                    |
     | contrato externo        | architecture/trd.md                    | ok                    |
-    | dados, migrações        | architecture/banco-de-dados.md         | n/a: sem persistência |
+    | dados, migrações        | architecture/banco-de-dados.md         | ok                    |
     | jornada, estado         | architecture/fluxos.md                 | ok                    |
     | decisão já tomada       | architecture/adr/                      | ok                    |
     | requisito               | product/prd.md                         | ok                    |
@@ -295,7 +295,7 @@ o destino de cada um). Copie só o que o projeto precisa e preencha com dado rea
     | código de erro          | operations/erros.md                    | ok                    |
     | teste, critério         | operations/quality.md                  | ok                    |
     | publicar, reverter      | operations/runbooks/release.md         | NÃO TESTADO           |
-    | restaurar dados         | operations/runbooks/backup-restore.md  | pendente (tarefa 12)  |
+    | restaurar dados         | operations/runbooks/backup-restore.md  | pendente (T-12)       |
     | incidente               | operations/runbooks/incidentes.md      | ok                    |
     | fases, marcos           | work/plano.md                          | ok                    |
     | o que falta fazer       | work/tasks.md                          | ok                    |
@@ -398,6 +398,8 @@ Regra 1 · Um lugar por assunto
   Nomes de variáveis         arquivo de exemplo de configuração  os docs só linkam
   Pipeline de CI/CD          o arquivo do pipeline               quality.md diz o que bloqueia o
                              (.github/workflows, .gitlab-ci.yml) merge; release.md, o que publica
+  Códigos de erro (e de      operations/erros.md                 trd.md e overview.md só linkam
+  saída de CLI)
 
 Regra 2 · Quem vence quando doc e código divergem
   [D] descritivo   O código vence: corrija o doc. O doc aponta para a fonte em vez de copiar.
@@ -706,6 +708,7 @@ Códigos (estáveis; mudar um código é mudança incompatível)
   ERR001-006 catálogo de erros: código sem erros.md / código fora do catálogo / código do
     catálogo que sumiu / "Onde ocorre" errado / linha incompleta ou regex inválida / erro
     lançado sem código
+  OUT000 achado sem código próprio: é bug do verificador, reporte
   GRF001-005 grafo (inclui código alterado sem commit) · COB001 área sem doc
   COB002 nó central do grafo sem menção no overview nem em ADR
 
@@ -726,7 +729,7 @@ O que ele confere
   work/        cabeçalhos de tasks.md e memory.md; "Armadilhas vigentes" até 30 linhas;
                espelho de tarefas com até 30 dias.
   Módulos      INDEX do módulo com Escopo e Código, até 25 linhas.
-  Migração     referência a nome antigo numerado em qualquer arquivo (ignora o ADR 0001, os
+  Migração     referência a nome antigo numerado em qualquer arquivo (ignora os ADRs, os
                planos datados e o diário).
   Agente       AGENTS.md/CLAUDE.md apontando para docs/INDEX.md; com os dois, o CLAUDE.md
                importa o AGENTS.md (@AGENTS.md).
@@ -751,8 +754,13 @@ O que ele confere
                  código precisa de linha (ERR002, aponta arquivo:linha); cada linha precisa
                  de código vivo (ERR003), de "Onde ocorre" com um arquivo onde ele está
                  (ERR004) e de significado (ERR005); erro lançado sem código (new Error("..."),
-                 raise X("..."), panic, errors.New) fora de "Erros sem código" é ERR006.
-                 Testes e fixtures ficam fora da varredura.
+                 raise X("..."), panic, errors.New) fora de "Erros sem código" é ERR006
+                 (até 5 linhas por arquivo na saída). A linha conta como de erro
+                 se fala de erro (throw, raise, error, code...); literal sozinho na linha
+                 (argumento de chamada quebrada) olha também as 2 de cima. O padrão
+                 sem declaração ignora nomes de algoritmo e norma (SHA-256, ISO-8601, X.509)
+                 e status do gRPC/Firestore numa linha que fala de status; declare o padrão
+                 se o seu código colidir. Testes e fixtures ficam fora da varredura.
     Símbolos     função citada entre crases num doc [D] (`calcularJuros()`) que não está no
                  grafo nem no texto do código. Funciona sem o grafo, só fica mais preciso.
     Grafo velho  built_at_commit diferente do HEAD; grafo do HEAD com código alterado sem
@@ -774,7 +782,7 @@ Em CI (GitHub Actions), sem copiar o script:
     - uses: adilsonpvh-ai/padrao-docs@v1   # opcional: with: { strict: "true", ignore: "COB" }
 Com pre-commit (.pre-commit-config.yaml):
     - repo: https://github.com/adilsonpvh-ai/padrao-docs
-      rev: v1.6.0
+      rev: v1.6.1
       hooks: [{ id: padrao-docs }]
 ```
 

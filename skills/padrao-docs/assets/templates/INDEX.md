@@ -9,7 +9,7 @@ Módulos: <lista ou nenhum>
 | rodar, buildar, testar  | 00-getting-started/setup.md            | ok                    |
 | onde roda, dependências | architecture/overview.md               | ok                    |
 | contrato externo        | architecture/trd.md                    | ok                    |
-| dados, migrações        | architecture/banco-de-dados.md         | n/a: sem persistência |
+| dados, migrações        | architecture/banco-de-dados.md         | ok                    |
 | jornada, estado         | architecture/fluxos.md                 | ok                    |
 | decisão já tomada       | architecture/adr/                      | ok                    |
 | requisito               | product/prd.md                         | ok                    |
@@ -20,7 +20,7 @@ Módulos: <lista ou nenhum>
 | código de erro          | operations/erros.md                    | ok                    |
 | teste, critério         | operations/quality.md                  | ok                    |
 | publicar, reverter      | operations/runbooks/release.md         | NÃO TESTADO           |
-| restaurar dados         | operations/runbooks/backup-restore.md  | pendente (tarefa 12)  |
+| restaurar dados         | operations/runbooks/backup-restore.md  | pendente (T-12)       |
 | incidente               | operations/runbooks/incidentes.md      | ok                    |
 | fases, marcos           | work/plano.md                          | ok                    |
 | o que falta fazer       | work/tasks.md                          | ok                    |

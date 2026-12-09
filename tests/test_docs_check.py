@@ -570,6 +570,80 @@ class DocsCheckTest(unittest.TestCase):
         cods = {a["codigo"] for a in dados["achados"]}
         self.assertFalse({"ERR001", "ERR002", "ERR003", "ERR004", "ERR005"} & cods, dados["achados"])
 
+    # --- 1.6.1: achados da revisão -------------------------------------------------------------
+
+    def test_criar_index_nao_desfaz_layout_antigo(self):
+        escrever(self.raiz, {
+            "AGENTS.md": "Antes de codar, leia docs/INDEX.md\n",
+            "docs/INDEX.md": "| Vou mexer em | Leia | Situação |\n|---|---|---|\n"
+                             "| o que é | 01-onboarding.md | ok |\n",
+            "docs/01-onboarding.md": LINHAS, "docs/05-setup.md": LINHAS,
+            "docs/03-architecture.md": LINHAS, "docs/06-quality.md": LINHAS,
+            "docs/08-memory.md": LINHAS, "src/a.ts": "export const a = 1\n",
+        })
+        _, dados = self.rodar()
+        cods = [a["codigo"] for a in dados["achados"]]
+        self.assertEqual(cods.count("MIG003"), 1, dados["achados"])
+        self.assertFalse({"MIG001", "MIG002"} & set(cods), dados["achados"])
+
+    def test_numero_fora_do_mapa_ou_em_plano_nao_e_layout_antigo(self):
+        arqs = conforme()
+        arqs["docs/work/12-reuniao.md"] = LINHAS
+        arqs["docs/superpowers/plans/01-onboarding.md"] = LINHAS
+        escrever(self.raiz, arqs)
+        _, dados = self.rodar()
+        self.assertFalse({"MIG001", "MIG003"} & {a["codigo"] for a in dados["achados"]}, dados["achados"])
+
+    def test_doc_da_api_nao_vira_catalogo(self):
+        arqs = conforme()
+        arqs["docs/api/errors.md"] = "| Code | Meaning | Where |\n|---|---|---|\n| 404 | x | `src/a.ts` |\n"
+        arqs["src/a.ts"] = "throw new AppError('AUTH-001')\n"
+        escrever(self.raiz, arqs)
+        _, dados = self.rodar()
+        cods = {a["codigo"] for a in dados["achados"]}
+        self.assertIn("ERR001", cods)
+        self.assertFalse({"ERR002", "ERR003"} & cods, dados["achados"])
+
+    def test_catalogo_sem_falso_positivo_nem_negativo(self):
+        arqs = conforme()
+        arqs.update({
+            "src/auth/sessao.ts": "export function f() {\n  throw new AppError(\n    'AUTH-001',\n"
+                                  "    'Sessão expirada')\n}\n",
+            "src/cfg.py": "H = {'API_KEY_NAME': k.encode()}\nmodo = env('DB_FAILOVER_MODE')  # failover\n",
+            "src/grpc_errors.ts": "enum S {\n  INVALID_ARGUMENT = 3,\n}\n",
+            "src/db.js": "const ssl = x ? { rejectUnauthorized: false } : false;\n"
+                         "const poolMax = envInt('DB_POOL_MAX', 20);\n",
+            "src/firestore-errors.ts": "if (['UNAVAILABLE', 'ABORTED'].includes(code.toUpperCase())) {}\n",
+            "src/ps.ts": "throw new AppError('PS-100')\n",
+            "src/ferro.py": "BARRA_DE_FERRO = 1\n",
+            "src/FooTest.java": 'throw new Exception("AUTH-777");\n',
+            "src/legado.py": "raise ValueError('interno')\n",
+            "src/outro.py": "raise ValueError('sem código')\n",
+            "docs/INDEX.md": INDEX_OK + "| código de erro | operations/erros.md | ok |\n",
+            "docs/operations/erros.md": (
+                "# Catálogo\n\n| **Código** | O que significa | Onde ocorre |\n|---|---|---|\n"
+                "| AUTH-001 | Sessão expirada | `./src/auth/sessao.ts:3` |\n"
+                "| PS-100 | Pagamento | `src/` |\n\n"
+                "```\n| Código | exemplo | `x.ts` |\n~~~\n```exemplo\n| FAKE-001 | x | `x.ts` |\n```\n\n"
+                "| Código | O que significa | Onde ocorre |\n|---|---|---|\n"
+                "| AUTH-001 | Repetido de propósito: a tabela depois da cerca é lida | `src/auth/` |\n\n"
+                "### Erros sem código (uso interno)\n| Onde |\n|---|\n| `src/legado.py` |\n\n"
+                "## Outra seção\nCita `src/outro.py` por outro motivo.\n"),
+        })
+        escrever(self.raiz, arqs)
+        _, dados = self.rodar()
+        err = [a for a in dados["achados"] if a["codigo"].startswith("ERR")]
+        self.assertEqual([(a["codigo"], a["arquivo"]) for a in err],
+                         [("ERR006", "src/outro.py")], err)
+
+    def test_padrao_invalido_e_err005(self):  # código próprio só em versão maior (CONTRIBUTING)
+        arqs = conforme()
+        arqs["docs/INDEX.md"] = INDEX_OK + "| código de erro | operations/erros.md | ok |\n"
+        arqs["docs/operations/erros.md"] = "# Catálogo\nPadrão dos códigos: `ERR(`\n"
+        escrever(self.raiz, arqs)
+        _, dados = self.rodar()
+        self.assertIn("ERR005", {a["codigo"] for a in dados["achados"]})
+
     # --- 1.3.0: modelos prontos e seção 15 em arquivo próprio --------------------------------
 
     def test_templates_iguais_a_secao_7(self):
