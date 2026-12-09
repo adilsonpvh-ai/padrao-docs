@@ -609,7 +609,8 @@ class DocsCheckTest(unittest.TestCase):
         arqs.update({
             "src/auth/sessao.ts": "export function f() {\n  throw new AppError(\n    'AUTH-001',\n"
                                   "    'Sessão expirada')\n}\n",
-            "src/cfg.py": "H = {'API_KEY_NAME': k.encode()}\n",
+            "src/cfg.py": "H = {'API_KEY_NAME': k.encode()}\nmodo = env('DB_FAILOVER_MODE')  # failover\n",
+            "src/grpc_errors.ts": "enum S {\n  INVALID_ARGUMENT = 3,\n}\n",
             "src/db.js": "const ssl = x ? { rejectUnauthorized: false } : false;\n"
                          "const poolMax = envInt('DB_POOL_MAX', 20);\n",
             "src/firestore-errors.ts": "if (['UNAVAILABLE', 'ABORTED'].includes(code.toUpperCase())) {}\n",
@@ -623,7 +624,9 @@ class DocsCheckTest(unittest.TestCase):
                 "# Catálogo\n\n| **Código** | O que significa | Onde ocorre |\n|---|---|---|\n"
                 "| AUTH-001 | Sessão expirada | `./src/auth/sessao.ts:3` |\n"
                 "| PS-100 | Pagamento | `src/` |\n\n"
-                "```\n| Código | exemplo | `x.ts` |\n| FAKE-001 | x | `x.ts` |\n```\n\n"
+                "```\n| Código | exemplo | `x.ts` |\n~~~\n| FAKE-001 | x | `x.ts` |\n```\n\n"
+                "| Código | O que significa | Onde ocorre |\n|---|---|---|\n"
+                "| AUTH-001 | Repetido de propósito: a tabela depois da cerca é lida | `src/auth/` |\n\n"
                 "### Erros sem código (uso interno)\n| Onde |\n|---|\n| `src/legado.py` |\n\n"
                 "## Outra seção\nCita `src/outro.py` por outro motivo.\n"),
         })
@@ -633,13 +636,13 @@ class DocsCheckTest(unittest.TestCase):
         self.assertEqual([(a["codigo"], a["arquivo"]) for a in err],
                          [("ERR006", "src/outro.py")], err)
 
-    def test_padrao_invalido_tem_codigo_proprio(self):
+    def test_padrao_invalido_e_err005(self):  # código próprio só em versão maior (CONTRIBUTING)
         arqs = conforme()
         arqs["docs/INDEX.md"] = INDEX_OK + "| código de erro | operations/erros.md | ok |\n"
         arqs["docs/operations/erros.md"] = "# Catálogo\nPadrão dos códigos: `ERR(`\n"
         escrever(self.raiz, arqs)
         _, dados = self.rodar()
-        self.assertIn("ERR007", {a["codigo"] for a in dados["achados"]})
+        self.assertIn("ERR005", {a["codigo"] for a in dados["achados"]})
 
     # --- 1.3.0: modelos prontos e seção 15 em arquivo próprio --------------------------------
 

@@ -705,9 +705,9 @@ Códigos (estáveis; mudar um código é mudança incompatível)
   WRK001-003 work/: cabeçalho / Armadilhas acima de 30 linhas / espelho com mais de 30 dias
   AGT001-003 instrução do agente (inclui CLAUDE.md sem @AGENTS.md)
   CAP001/CAP002 capacidade ou entrega sem doc · CON006 função citada que não existe
-  ERR001-007 catálogo de erros: código sem erros.md / código fora do catálogo / código do
-    catálogo que sumiu / "Onde ocorre" errado / linha incompleta / erro lançado sem código /
-    "Padrão dos códigos" com regex inválida
+  ERR001-006 catálogo de erros: código sem erros.md / código fora do catálogo / código do
+    catálogo que sumiu / "Onde ocorre" errado / linha incompleta ou regex inválida / erro
+    lançado sem código
   OUT000 achado sem código próprio: é bug do verificador, reporte
   GRF001-005 grafo (inclui código alterado sem commit) · COB001 área sem doc
   COB002 nó central do grafo sem menção no overview nem em ADR
@@ -754,8 +754,8 @@ O que ele confere
                  código precisa de linha (ERR002, aponta arquivo:linha); cada linha precisa
                  de código vivo (ERR003), de "Onde ocorre" com um arquivo onde ele está
                  (ERR004) e de significado (ERR005); erro lançado sem código (new Error("..."),
-                 raise X("..."), panic, errors.New) fora de "Erros sem código" é ERR006;
-                 regex inválida em "Padrão dos códigos" é ERR007. A linha conta como de erro
+                 raise X("..."), panic, errors.New) fora de "Erros sem código" é ERR006
+                 (até 5 linhas por arquivo na saída). A linha conta como de erro
                  se fala de erro (throw, raise, error, code...); literal sozinho na linha
                  (argumento de chamada quebrada) olha também as 2 de cima. O padrão
                  sem declaração ignora nomes de algoritmo e norma (SHA-256, ISO-8601, X.509)

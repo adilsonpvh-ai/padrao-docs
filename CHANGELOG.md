@@ -14,24 +14,24 @@ Correções de uma revisão da skill e do verificador.
   - chamada quebrada em linhas (`throw new AppError(\n 'AUTH-001'`) agora é vista: para literal sozinho na linha, contam também as 2 de cima;
   - `code` vale como palavra ou fim de nome (`reasonCode`, `error_code`) e `fail` só no começo de palavra, então `encode`, `decode` e `failover` não marcam a linha como de erro;
   - siglas curtas (`ES-001`, `PS-100`, `MD-001`) voltam a contar como código;
-  - status do gRPC (`NOT_FOUND`, `INTERNAL`...) só são ignorados em linha que fala de status, gRPC ou Firestore;
+  - status do gRPC (`NOT_FOUND`, `INTERNAL`...) só são ignorados quando o arquivo ou as linhas próximas falam de status, gRPC ou Firestore, tanto em texto quanto em membro de enum;
   - "Onde ocorre" aceita `./src/a.ts`, `src\a.ts`, `a.ts:12` e pasta (`src/`), sem ERR004 falso;
   - a seção "Erros sem código" aceita `##` ou `###`, termina no próximo título e compara caminhos inteiros, não pedaços de texto;
-  - cabeçalho `**Código**` é reconhecido; tabela dentro de bloco de código e `\|` em célula não quebram mais a leitura;
+  - cabeçalho `**Código**` é reconhecido; tabela dentro de bloco de código (fechado só por cerca igual à de abertura) e `\|` em célula não quebram mais a leitura;
   - `ferro.py` e `terror.ts` não são mais tratados como arquivo de erros; `AppErrors.cs` passa a ser;
   - `FooTest.java` e `FooSpec.kt` ficam fora da varredura.
 - **SKILL.md:**
   - descrição com 969 caracteres, abaixo do limite de 1.024;
   - versão no frontmatter;
   - `erros` na lista de docs [D];
-  - o passo do catálogo agora diz o que o verificador mostra sem `erros.md`.
+  - o passo do catálogo agora diz o que o verificador mostra sem `erros.md`, que é preciso trocar a regex de exemplo do modelo e que o ERR006 mostra até 5 linhas por arquivo.
 - **Spec:**
   - a Regra 1 ganhou a linha "Códigos de erro";
   - a §16 diz que a migração ignora todos os ADRs, documenta OUT000 e as exclusões do padrão;
   - o modelo de INDEX usa `pendente (T-12)` e não se contradiz mais.
 
-### Alterado
-- Regex inválida em "Padrão dos códigos" tem código próprio: **ERR007**. Antes era ERR005, o mesmo da linha incompleta. Quem usava `--ignore ERR005` para esconder isso precisa trocar para ERR007.
+### Mantido
+- Regex inválida em "Padrão dos códigos" continua como ERR005. Separar num código próprio fica para uma versão maior, porque o CONTRIBUTING só permite mudar código de achado nela.
 
 ## [1.6.0] - 2026-12-09
 

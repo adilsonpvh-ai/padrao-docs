@@ -135,7 +135,7 @@ CODIGOS = [
     ("catálogo de erros", "Código do catálogo não aparece", "ERR003"),
     ("catálogo de erros", "'Onde ocorre' não aponta", "ERR004"),
     ("catálogo de erros", "Linha do catálogo incompleta", "ERR005"),
-    ("catálogo de erros", "Padrão dos códigos inválido", "ERR007"),
+    ("catálogo de erros", "Padrão dos códigos inválido", "ERR005"),  # código próprio só na 2.0
     ("catálogo de erros", "Erro lançado sem código", "ERR006"),
 ]
 
@@ -859,7 +859,7 @@ RE_COD_PADRAO = r"[A-Z][A-Z0-9]{0,9}[-_.]\d{2,5}|E\d{3,5}|[A-Z][A-Z0-9]*(?:_[A-Z
 RE_LITERAL = re.compile(r"[\"'`]([A-Za-z0-9_.\-]{2,48})[\"'`]")
 # Linha que fala de erro em qualquer linguagem; fora dela, texto em maiúsculas não é código de erro
 RE_LINHA_ERRO = re.compile(r"throw|raise|error|exception|errno|erro|\berr\b|\bcode\b|_code\b|(?-i:[a-z]Code\b)|\bc[oó]digo|"
-                           r"panic|reject|abort|\bfail|falha|bail", re.I)  # \b: encode, failover
+                           r"panic|reject|abort|\bfail(?!over)|falha|bail", re.I)  # encode, failover não
 JANELA_ERRO = 2  # linhas acima do literal que contam: throw new AppError(\n  'AUTH-001',
 RE_LITERAL_SOZINHO = re.compile(r"\s*[\"'`][^\"'`]*[\"'`]\s*[,)]?\s*$")
 # errors.ts, erros.py, AppErrors.cs, error-codes.ts; não ferro.py nem terror.ts
@@ -910,11 +910,12 @@ def codigos_de_erro(raiz: Path, codigo: list[str], padrao: str
             # senão um "reject"/"failed" vizinho faria de DB_POOL_MAX um código de erro
             sozinho = RE_LITERAL_SOZINHO.match(l)
             janela = "\n".join(texto[max(0, i - 1 - (JANELA_ERRO if sozinho else 0)):i])
+            def externo(c: str) -> bool:  # status do gRPC/Firestore num contexto que fala deles
+                return (padrao == RE_COD_PADRAO and bool(RE_GRPC.fullmatch(c))
+                        and bool(RE_LINHA_GRPC.search("\n".join([rel] + texto[max(0, i - 3):i]))))
             if de_erros or RE_LINHA_ERRO.search(janela):
-                achou = [m for m in RE_LITERAL.findall(l) if rc.fullmatch(m)
-                         and not (padrao == RE_COD_PADRAO and RE_GRPC.fullmatch(m)
-                                  and RE_LINHA_GRPC.search("\n".join([rel] + texto[max(0, i - 3):i])))]
-            if de_erros and (m := RE_MEMBRO.match(l)) and rc.fullmatch(m.group(1)):
+                achou = [m for m in RE_LITERAL.findall(l) if rc.fullmatch(m) and not externo(m)]
+            if de_erros and (m := RE_MEMBRO.match(l)) and rc.fullmatch(m.group(1)) and not externo(m.group(1)):
                 achou.append(m.group(1))  # enum numérico: USUARIO_NAO_ENCONTRADO = 1001
             for c in dict.fromkeys(achou):
                 cods[c].append((rel, i))
@@ -926,10 +927,15 @@ def codigos_de_erro(raiz: Path, codigo: list[str], padrao: str
 def ler_catalogo(texto: str) -> tuple[str | None, list[tuple[int, str, str, str]]]:
     """Regex declarada e linhas (nº, código, significado, onde) das tabelas com coluna Código."""
     m = re.search(r"Padr[ãa]o dos c[óo]digos:\s*`([^`]+)`", texto)
-    linhas, cols, cerca = [], None, False
+    linhas, cols, cerca = [], None, ""
     for n, l in enumerate(texto.splitlines(), 1):
-        if l.lstrip().startswith(("```", "~~~")):
-            cerca = not cerca  # tabela de exemplo dentro de bloco de código não é catálogo
+        # tabela de exemplo dentro de bloco de código não é catálogo; fecha só com cerca igual
+        if f := re.match(r"\s*(`{3,}|~{3,})", l):
+            if not cerca:
+                cerca = f.group(1)
+            elif f.group(1)[0] == cerca[0] and len(f.group(1)) >= len(cerca):
+                cerca = ""
+                continue
         if cerca or not l.lstrip().startswith("|"):
             cols = None  # tabela acabou
             continue
