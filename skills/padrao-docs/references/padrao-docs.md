@@ -1,6 +1,6 @@
 # PADRÃO GLOBAL DE DOCUMENTAÇÃO docs/
 
-Versão: 1.5.1 · Revisão: 2026-12-03 · Licença: MIT  
+Versão: 1.6.0 · Revisão: 2026-12-09 · Licença: MIT  
 Vale para qualquer tipo de software e qualquer ambiente de execução.  
 Este arquivo é a especificação. Ele não altera nenhum projeto.  
 É a fonte única do padrão: as instruções do agente (AGENTS.md, CLAUDE.md) só apontam para cá  
@@ -79,6 +79,8 @@ docs/
 ├── operations/
 │   ├── quality.md              (N) [N] Testes, cobertura, linters, critérios de aceite
 │   ├── security.md             (C) [N] Ameaças, auth, segredos, dados pessoais, dependências
+│   ├── erros.md                (C) [D] Catálogo de códigos de erro: o que cada um significa e
+│                                   onde ocorre no código (modelo 7.5)
 │   └── runbooks/               (C) [N] Procedimentos de execução humana (modelo 7.3)
 │       ├── _template.md        (C) Nasce junto com o primeiro runbook
 │       ├── release.md          (C) Publicar e reverter versão (qualquer tipo de entrega)
@@ -160,6 +162,9 @@ Crie o arquivo só quando a resposta à pergunta da esquerda for "sim".
   tem biblioteca visual própria (tokens, componentes)? product/design-system.md
   tem autenticação, segredo, dado pessoal, superfície  operations/security.md
   exposta em rede ou dependências de terceiros?
+  define códigos de erro próprios (AUTH-001, E1001,    operations/erros.md
+  USUARIO_NAO_ENCONTRADO) ou devolve erro com código
+  a pessoas ou a outro sistema?
   é entregue a alguém (deploy, loja, registro de       operations/runbooks/release.md
   pacotes, imagem, firmware)? Ferramenta de uso
   próprio instalada do clone: n/a (sem distribuição).
@@ -287,6 +292,7 @@ o destino de cada um). Copie só o que o projeto precisa e preencha com dado rea
     | interface               | product/design.md                      | n/a: CLI simples      |
     | token, componente visual| product/design-system.md               | n/a: sem UI própria   |
     | segurança, segredo      | operations/security.md                 | ok                    |
+    | código de erro          | operations/erros.md                    | ok                    |
     | teste, critério         | operations/quality.md                  | ok                    |
     | publicar, reverter      | operations/runbooks/release.md         | NÃO TESTADO           |
     | restaurar dados         | operations/runbooks/backup-restore.md  | pendente (tarefa 12)  |
@@ -344,6 +350,27 @@ o destino de cada um). Copie só o que o projeto precisa e preencha com dado rea
     Próprio: <cada arquivo do módulo, com uma linha>
     Conflito: a raiz vence em segurança, permissões e design system; o módulo vence nas regras
       do próprio domínio.
+
+7.5 docs/operations/erros.md
+
+    # Catálogo de erros · <Projeto>
+    Padrão dos códigos: `[A-Z]{2,5}-\d{3}` · Definidos em: <arquivo ou pasta onde nascem>
+
+    | Código   | O que significa                     | Onde ocorre                      | Causa provável           | O que fazer                |
+    |----------|-------------------------------------|----------------------------------|--------------------------|----------------------------|
+    | AUTH-001 | Sessão expirada ("Entre de novo")   | `src/auth/sessao.ts` (validar)   | Token passou da validade | Entrar de novo             |
+    | PAG-002  | Pagamento recusado pelo gateway     | `src/pagamentos/cobrar.ts`       | Cartão negado ou limite  | Ver log do gateway         |
+
+    Uma linha por código, inclusive os que a interface mostra. "Onde ocorre": todo arquivo que
+    lança o código, entre crases (com a função entre parênteses, se ajudar); o verificador
+    confere que o código está lá. Mensagem mostrada ao usuário vai entre aspas em "O que
+    significa". "Padrão dos códigos" é a regex do formato do projeto; sem ela, o verificador
+    usa a padrão da seção 16.
+
+    ## Erros sem código
+    | Onde                    | O que lança                     | Decisão                       |
+    |-------------------------|---------------------------------|-------------------------------|
+    | `scripts/migrar.py`     | erro de conexão, sai do script  | sem código: uso interno       |
 ```
 
 ## 8. REGRAS
@@ -459,8 +486,8 @@ trd.md             Requisitos não funcionais com número (latência, volume, di
                    fronteira:
                      Contrato | Direção | Outro lado | Auth | Schema (onde está) |
                      Versão e compatibilidade | Idempotência e retentativa
-                   Biblioteca: API pública e política de versão. CLI: comandos, flags e códigos
-                   de saída. Nada de payload copiado: aponte para o schema.
+                   Biblioteca: API pública e política de versão. CLI: comandos e flags (códigos
+                   de saída ficam em erros.md). Nada de payload copiado: aponte para o schema.
 banco-de-dados.md  Entidades e relações, onde está o schema, regra de migração, dado pessoal e
                    retenção por tabela.
 adr/               Vira ADR o que muda estrutura, dependência, contrato ou requisito não
@@ -480,6 +507,11 @@ security.md        Modelo de ameaças curto; auth; segredos (onde estão configu
                    dependências (scanner, política de atualização, licenças aceitas; SBOM só se
                    exigido); dados pessoais (regra 9). Seção "## Auditorias":
                      Data | Ferramenta | Achados abertos (link para tarefas)
+erros.md           Modelo 7.5. Único lugar dos códigos de erro (regra 1): todo código que o
+                   sistema lança ou devolve, com o que significa, onde ocorre (arquivo entre
+                   crases), causa provável e o que fazer. HTTP status genérico não entra; o
+                   código próprio que vai no corpo da resposta, sim. Seção "## Erros sem
+                   código": pontos que lançam erro sem código e a decisão sobre cada um.
 release.md         Seção 6.
 backup-restore.md  Tabela: Ativo | Mecanismo | Cópia fora do ambiente | Frequência | Retenção |
                    Último restore testado. Os passos só entram depois de executados de verdade.
@@ -671,6 +703,9 @@ Códigos (estáveis; mudar um código é mudança incompatível)
   WRK001-003 work/: cabeçalho / Armadilhas acima de 30 linhas / espelho com mais de 30 dias
   AGT001-003 instrução do agente (inclui CLAUDE.md sem @AGENTS.md)
   CAP001/CAP002 capacidade ou entrega sem doc · CON006 função citada que não existe
+  ERR001-006 catálogo de erros: código sem erros.md / código fora do catálogo / código do
+    catálogo que sumiu / "Onde ocorre" errado / linha incompleta ou regex inválida / erro
+    lançado sem código
   GRF001-005 grafo (inclui código alterado sem commit) · COB001 área sem doc
   COB002 nó central do grafo sem menção no overview nem em ADR
 
@@ -707,6 +742,17 @@ O que ele confere
                  vira aviso ("área sem doc"); os até 5 nós mais conectados (5+ conexões,
                  sem nomes genéricos nem repetidos em 3+ arquivos) precisam aparecer no
                  overview ou num ADR.
+    Erros        acha os códigos de erro em qualquer linguagem: texto entre aspas numa linha
+                 de erro (throw, raise, Error, code, panic...) que casa com o padrão, e
+                 membros em arquivo de erros (errors.ts, erros.py, error_codes.go). Padrão
+                 sem "Padrão dos códigos" no catálogo:
+                   [A-Z][A-Z0-9]{0,9}[-_.]\d{2,5} | E\d{3,5} | MAIUSCULAS_COM_SUBLINHADO
+                 Sem catálogo e com códigos: aviso (ERR001). Com catálogo: cada código do
+                 código precisa de linha (ERR002, aponta arquivo:linha); cada linha precisa
+                 de código vivo (ERR003), de "Onde ocorre" com um arquivo onde ele está
+                 (ERR004) e de significado (ERR005); erro lançado sem código (new Error("..."),
+                 raise X("..."), panic, errors.New) fora de "Erros sem código" é ERR006.
+                 Testes e fixtures ficam fora da varredura.
     Símbolos     função citada entre crases num doc [D] (`calcularJuros()`) que não está no
                  grafo nem no texto do código. Funciona sem o grafo, só fica mais preciso.
     Grafo velho  built_at_commit diferente do HEAD; grafo do HEAD com código alterado sem
@@ -717,6 +763,9 @@ Limites conhecidos
   - Cobertura compara nomes de pasta e de comunidade com o texto dos docs; não entende
     sinônimo.
   - Não julga se o conteúdo está certo: isso continua sendo revisão humana.
+  - Códigos de erro: acha texto literal. Código montado em tempo de execução ("AUTH-" + n)
+    ou vindo de biblioteca de terceiros não é distinguido; declare o "Padrão dos códigos"
+    do projeto no catálogo para tirar ruído.
   - Projeto sem Git: a lista de arquivos vem da varredura de pastas, ignorando as pastas de
     build e dependências mais comuns.
 

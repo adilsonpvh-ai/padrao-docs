@@ -26,6 +26,7 @@ NOMES = {
     "docs/architecture/adr/0000-template.md": "adr-0000-template.md",
     "docs/operations/runbooks/_template.md": "runbook-template.md",
     "docs/modules/<modulo>/INDEX.md": "modulo-INDEX.md",
+    "docs/operations/erros.md": "erros.md",
 }
 
 
