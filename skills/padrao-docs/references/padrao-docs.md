@@ -1,6 +1,6 @@
 # PADRÃO GLOBAL DE DOCUMENTAÇÃO docs/
 
-Versão: 1.10.3 · Revisão: 2026-12-27 · Licença: MIT\
+Versão: 1.11.0 · Revisão: 2026-12-31 · Licença: MIT\
 Vale para qualquer tipo de software e qualquer ambiente de execução.  
 Este arquivo é a especificação. Ele não altera nenhum projeto.  
 É a fonte única do padrão: as instruções do agente (AGENTS.md, CLAUDE.md) só apontam para cá  
@@ -716,13 +716,14 @@ login, menu, pedidos...): roteiro em organizar-pastas.md, na mesma pasta.
 ```text
 O graphify monta o grafo do código e dos docs, mas não conhece este padrão. O docs_check.py
 (scripts/docs_check.py, dentro da pasta da skill) lê o repositório e, se existir, o
-graphify-out/graph.json, e aponta o que está errado e o que ficou de fora. Só o --apontar grava;
-o resto é somente leitura,
+graphify-out/graph.json, e aponta o que está errado, o que está no lugar errado, o que está grande
+demais e o que ficou de fora. Só o --apontar e o --graphify gravam; o resto é somente leitura,
 só usa a biblioteca padrão do Python (3.10+) e funciona sem o graphify; o grafo só acrescenta
 a checagem de cobertura.
 
 Uso
   1. Opcional: gere ou atualize o grafo incluindo os docs:  graphify update .
+     (ou deixe o verificador fazer, com --graphify, passo 2)
   2. Rode:  python <pasta-da-skill>/scripts/docs_check.py .
      Opções:
        --format text|json|github|sarif
@@ -732,6 +733,11 @@ Uso
        --strict                    avisos também fazem sair com 1
        --ignore COB,GRF004         ignora códigos ou prefixos de código
        --graph <graph.json>        grafo fora do lugar padrão
+       --graphify                  antes de auditar, roda "graphify update ." se o graphify
+                                   estiver no PATH (grava em graphify-out/). Sem a flag a
+                                   auditoria só lê. Não vale com --hook, --affected nem --apontar; recusa
+                                   se houver link para fora do projeto ou dentro de graphify-out/; sem o graphify, ou se ele
+                                   falhar, avisa e segue
        --affected                  não audita: lista os docs a conferir para o código alterado
                                    sem commit (capacidade, setup, release, código de erro e doc
                                    que cita o arquivo), com [D] ou [N]; aceita text ou json; sai 0
@@ -763,6 +769,9 @@ Códigos (estáveis; mudar um código é mudança incompatível)
   ERR001-006 catálogo de erros: código sem erros.md / código fora do catálogo / código do
     catálogo que sumiu / "Onde ocorre" errado / linha incompleta ou regex inválida / erro
     lançado sem código
+  SIZ001/SIZ002 tamanho: instrução do agente ou SKILL.md acima do limite / doc de docs/ grande
+  LOC001/LOC002/LOC003 local: .md solto na raiz do repositório / dentro do código / fora da
+    pasta do seu tipo (ou solto na raiz de docs/)
   OUT000 achado sem código próprio: é bug do verificador, reporte
   GRF001-005 grafo (inclui código alterado sem commit) · COB001 área sem doc
   COB002 nó central do grafo sem menção no overview nem em ADR
@@ -789,6 +798,41 @@ O que ele confere
                planos datados e o diário).
   Agente       AGENTS.md/CLAUDE.md apontando para docs/INDEX.md; com os dois, o CLAUDE.md
                importa o AGENTS.md (@AGENTS.md); com handoff.md, citando o handoff.
+  Tamanho      sempre aviso, nunca erro (SIZ). Os limites seguem o que as ferramentas leem:
+                 CLAUDE.md, AGENTS.md, GEMINI.md, copilot-instructions.md   200 linhas
+                   (Claude Code: "target under 200 lines per CLAUDE.md"; acima disso gasta contexto
+                   e a aderência cai; um @import carrega junto e não reduz o custo. É referência do
+                   Claude Code, aplicada por analogia a AGENTS.md, GEMINI.md e copilot-instructions.md)
+                 AGENTS.md                                                  32 KiB
+                   (Codex: project_doc_max_bytes; conta os bytes do arquivo, com \r\n; o que passa
+                   é truncado. A checagem é por arquivo, mas o Codex soma a cadeia da raiz até a
+                   pasta de trabalho: um AGENTS.md na raiz e outro na subpasta podem passar juntos)
+                 SKILL.md                                                   500 linhas
+                   (docs de skills do Claude Code; fora os de pasta oculta: .agents/, .claude/,
+                   .cursor/ guardam skill instalada de terceiros)
+                 outro .md de docs/                                         400 linhas
+                   (referência deste padrão, não de ferramenta: --ignore SIZ002 a desliga)
+               Ficam de fora, por já terem limite ou crescerem por natureza: INDEX.md (80),
+               work/ (WRK/HND), ADR, superpowers/ e operations/erros.md.
+               O aviso já traz o plano de divisão: o arquivo vira roteador (até 25 linhas, tabela
+               assunto | arquivo) e cada seção "##" grande vai para <pasta>/<arquivo>/<secao>.md; as
+               3 maiores seções aparecem no aviso. Instrução do agente: o essencial fica, o resto
+               vai para docs/ com link, e regra de uma parte do código para .claude/rules/. O
+               verificador só propõe; mover é com o dono (seção 4 da skill: mostrar a árvore
+               antes → depois). Depois de dividir, citar o roteador no docs/INDEX.md e rodar de novo.
+  Local        sempre aviso (LOC), heurística por nome e pasta:
+                 .md solto na raiz do repositório, fora README, CHANGELOG, CONTRIBUTING, SECURITY,
+                   LICENSE, CODE_OF_CONDUCT, AGENTS, CLAUDE, GEMINI, SUPPORT, SKILL, PRODUCT, DESIGN -> LOC001
+                 .md dentro de src/, app/, lib/, internal/, cmd/, pkg/, server/, client/,
+                   backend/ ou frontend/, só em pasta com código nela ou abaixo (fora README,
+                   instruções, SKILL, testes e assets/; src/content/ de site não conta)   -> LOC002
+                 doc de docs/ cujo nome diz o tipo (setup, prd, security, runbook-*, 0007-*)
+                   fora da pasta do tipo, ou doc de nome livre solto na raiz de docs/    -> LOC003
+               O aviso diz o destino da seção 1. Não julga docs/modules/, work/, superpowers/,
+               ADR, api/, runbooks/, diagramas/ nem referencia-*.md.
+  Graphify     com --graphify o grafo é atualizado antes de auditar; assim a cobertura (COB), os
+               nós centrais e o grafo velho (GRF) valem para o código de agora. Depois de dividir ou
+               mover docs, rode de novo com --graphify.
   O que ficou de fora:
     Capacidades  detecta no código banco e migrações, rotas e contratos, interface e
                  autenticação (por pasta típica ou por linha de import), e exige o doc da
@@ -838,7 +882,7 @@ Em CI (GitHub Actions), sem copiar o script:
     - uses: adilsonpvh-ai/padrao-docs@v1   # opcional: with: { strict: "true", ignore: "COB" }
 Com pre-commit (.pre-commit-config.yaml):
     - repo: https://github.com/adilsonpvh-ai/padrao-docs
-      rev: v1.10.3
+      rev: v1.11.0
       hooks: [{ id: padrao-docs }]
 ```
 

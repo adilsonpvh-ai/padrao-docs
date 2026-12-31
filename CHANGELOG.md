@@ -2,6 +2,21 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e versões em [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.11.0] - 2026-12-31
+
+### Adicionado
+- Tamanho (`SIZ001`, `SIZ002`): aviso para instrução do agente (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `copilot-instructions.md`) acima de 200 linhas, `AGENTS.md` acima de 32 KiB (orçamento do Codex), `SKILL.md` acima de 500 linhas e doc de `docs/` acima de 400 linhas (referência deste padrão; `--ignore SIZ002`). O aviso traz o plano de divisão: o arquivo vira roteador (até 25 linhas) e as seções `##` grandes vão para uma pasta. `INDEX.md`, `work/`, ADR, `superpowers/` e `operations/erros.md` ficam de fora.
+- Local (`LOC001`, `LOC002`, `LOC003`): aviso para `.md` solto na raiz do repositório, dentro do código (`src/`, `app/`, `lib/`... só em pasta com código nela ou abaixo: conteúdo de site em `src/content/` não conta) ou em `docs/` fora da pasta do seu tipo (`docs/api/` é livre), com o destino da seção 1. O limite de 32 KiB do `AGENTS.md` conta os bytes do arquivo, com `\r\n`, mas é por arquivo: o Codex soma a cadeia da raiz até a pasta de trabalho. As 200 linhas vêm do Claude Code e valem por analogia para `AGENTS.md`, `GEMINI.md` e `copilot-instructions.md`. Um `CLAUDE.md` que é link para o `AGENTS.md` não gera aviso em duplicidade (cada arquivo real é medido uma vez). A falha do `graphify` mostra a última linha do erro dele.
+- `--graphify`: roda `graphify update .` antes de auditar quando o graphify está no PATH. Só com a flag; o hook, o `--affected` e o `--apontar` o recusam, e ele não roda se houver link para fora do projeto nem link dentro de `graphify-out/`. Sem o graphify, ou se ele falhar, avisa no stderr e a auditoria segue.
+
+### Corrigido
+- Hook: a leitura do projeto (a foto de arquivos) agora desiste aos 15 s (o hook é morto aos 20 s); antes, em disco lento, ele podia ser morto sem nunca gravar o estado.
+- Hook: a limpeza de estado antigo não aborta mais a gravação do estado quando outra sessão apaga o mesmo arquivo ao mesmo tempo.
+- `graph.json` com milhares de níveis de aninhamento vira o achado `GRF001`, não um traceback.
+
+### Alterado
+- Quem usa `--strict` passa a ver os avisos novos: `--ignore SIZ,LOC` os desliga.
+
 ## [1.10.3] - 2026-12-27
 
 ### Corrigido

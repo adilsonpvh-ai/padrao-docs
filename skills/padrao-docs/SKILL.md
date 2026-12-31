@@ -13,7 +13,7 @@ description: >-
   audit and sync a repo docs/ folder and code layout; not for a single README.
 license: MIT
 metadata:
-  version: "1.10.3"
+  version: "1.11.0"
 ---
 
 # padrão docs/
@@ -112,13 +112,17 @@ as implementa.
 
 ### 5. Verificar
 
-Rode o verificador (somente leitura, Python 3.10+, sem dependências):
+Rode o verificador (somente leitura, salvo `--graphify`; Python 3.10+, sem dependências):
 
 ```bash
 python "${CLAUDE_SKILL_DIR}/scripts/docs_check.py" <raiz-do-repo>
 python "${CLAUDE_SKILL_DIR}/scripts/docs_check.py" <raiz-do-repo> --format json
 python "${CLAUDE_SKILL_DIR}/scripts/docs_check.py" <raiz-do-repo> --affected
+python "${CLAUDE_SKILL_DIR}/scripts/docs_check.py" <raiz-do-repo> --graphify
 ```
+
+`--graphify` roda `graphify update .` antes de auditar, se o graphify estiver no PATH (grava em
+`graphify-out/`, por isso só com a flag e com o ok do usuário; recusa se houver link para fora do projeto ou dentro de `graphify-out/`). Sem ele, a auditoria só lê.
 
 `--affected` não audita: lista só os docs a conferir para o código alterado e ainda não
 commitado, marcados [D] (corrija pelo código) ou [N] (divergência vira tarefa). Sai sempre com 0.
@@ -135,6 +139,11 @@ Fora do Claude Code, troque `${CLAUDE_SKILL_DIR}` pela pasta desta skill. No Win
 - Se o usuário quiser travar o CI, a seção 16 tem a GitHub Action e o hook de pre-commit.
 - Com `graphify-out/graph.json` no repositório, ele também aponta áreas do código que nenhum
   doc cita e grafo desatualizado. Sem o grafo, as demais checagens funcionam normalmente.
+- Tamanho (`SIZ`) e local (`LOC`) são só avisos. `SIZ001`: instrução do agente acima de 200 linhas
+  (AGENTS.md também acima de 32 KiB) ou SKILL.md acima de 500. `SIZ002`: doc de `docs/` acima de
+  400 linhas. O aviso já traz o plano: o arquivo vira roteador e cada seção grande vai para uma
+  pasta; apresente a árvore antes → depois e espere aprovação (seção 4). `LOC001-003`: `.md` fora
+  do lugar, com o destino da seção 1.
 - Avisos são heurísticos: confirme cada um antes de agir. Erros indicam divergência objetiva
   do padrão.
 

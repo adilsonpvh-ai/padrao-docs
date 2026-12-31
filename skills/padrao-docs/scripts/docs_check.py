@@ -85,7 +85,7 @@ SINAIS_RELEASE = ["Dockerfile", "docker-compose.yml", "compose.yaml", "vercel.js
                   "*.csproj", "*.tf", "platformio.ini"]
 
 
-__version__ = "1.10.3"
+__version__ = "1.11.0"
 
 # Código estável por checagem: serve para --ignore, para CI e para tradução futura.
 # (regra, início do texto do problema) -> código. Mudar um código é mudança incompatível.
@@ -156,6 +156,13 @@ CODIGOS = [
     ("catálogo de erros", "Linha do catálogo incompleta", "ERR005"),
     ("catálogo de erros", "Padrão dos códigos inválido", "ERR005"),  # código próprio só na 2.0
     ("catálogo de erros", "Erro lançado sem código", "ERR006"),
+    # 1.11.0: tamanho e local
+    ("tamanho", "Instrução do agente acima", "SIZ001"),
+    ("tamanho", "SKILL.md acima", "SIZ001"),
+    ("tamanho", "Doc grande", "SIZ002"),
+    ("local", "Doc solto na raiz do repositório", "LOC001"),
+    ("local", "Doc dentro do código", "LOC002"),
+    ("local", "Doc fora da pasta do seu tipo", "LOC003"),
 ]
 
 
@@ -181,6 +188,7 @@ MAX_BYTES = 2_000_000  # arquivo maior que isso (dump, lockfile) não é lido na
 RAIZ_CONFINADA: Path | None = None  # o --hook não segue link nem lê fora do projeto, e não usa git
 JUNCAO = 0xA0000003  # IO_REPARSE_TAG_MOUNT_POINT: junção de pasta do Windows
 PRAZO: float | None = None  # o --hook para de ler antes que o Claude Code o mate aos 20 s
+LIMITE_FOTO: float | None = None  # a foto de arquivos desiste aqui (PRAZO + 5 s), ainda antes dos 20 s
 CORTADO = False  # o prazo cortou a conferência: a cobrança é parcial
 RAIZ_AUDITADA: Path | None = None  # a auditoria só lê por link quando o alvo fica dentro do projeto
 LINKS_DE_FORA: list[str] = []      # links do projeto que levam para fora: não se lista nem se lê
@@ -454,15 +462,19 @@ def imports(p: Path, n: int = 60) -> str:
         return ""
 
 
-def achar_git() -> str | None:
-    """git só de pasta absoluta do PATH. No Windows, chamar "git" pelo nome pode executar o
-    git.exe da pasta atual."""
-    nome = "git.exe" if os.name == "nt" else "git"
+def achar_exe(base: str) -> str | None:
+    """Executável só de pasta absoluta do PATH. No Windows, chamar "git" pelo nome pode executar o
+    git.exe da pasta atual. Só .exe no Windows: um .cmd passaria pelo cmd.exe."""
+    nome = base + ".exe" if os.name == "nt" else base
     for d in os.environ.get("PATH", "").split(os.pathsep):
         p = os.path.join(d.strip('"'), nome)
         if os.path.isabs(p) and os.path.isfile(p) and os.access(p, os.X_OK):
             return p
     return None
+
+
+def achar_git() -> str | None:
+    return achar_exe("git")
 
 
 # Só para a auditoria e o --affected, em repositório de confiança: isto impede o .git de virar
@@ -1057,6 +1069,191 @@ def checar_agente_extra(raiz: Path) -> list[Achado]:
     return A
 
 
+# --- tamanho e local (1.11.0) ---------------------------------------------------------------
+
+MAX_LINHAS_INSTRUCAO = 200       # docs do Claude Code: "target under 200 lines per CLAUDE.md"
+MAX_BYTES_AGENTS = 32 * 1024     # Codex: project_doc_max_bytes padrão; o que passa é truncado
+MAX_LINHAS_SKILL = 500           # docs de skills do Claude Code: SKILL.md abaixo de 500 linhas
+MAX_LINHAS_DOC = 400             # heurística deste padrão (não vem de doc oficial): --ignore SIZ002
+NOMES_INSTRUCAO = {"AGENTS.md", "CLAUDE.md", "GEMINI.md", "copilot-instructions.md"}
+# docs que crescem por natureza ou já têm limite próprio (IDX008, WRK/HND, MOD003)
+SEM_LIMITE_GERAL = ("docs/work/", "docs/architecture/adr/", "docs/superpowers/")
+RAIZ_PERMITIDA = {"README", "CHANGELOG", "CONTRIBUTING", "SECURITY", "LICENSE", "CODE_OF_CONDUCT", "AGENTS",
+                  "CLAUDE", "CLAUDE.LOCAL", "GEMINI", "SUPPORT", "GOVERNANCE", "MAINTAINERS", "AUTHORS", "NOTICE",
+                  "SKILL", "PRODUCT", "DESIGN"}  # os três últimos: ferramentas de agente os esperam na raiz
+PASTAS_DE_MIDIA = {"assets", "static", "public"}  # CREDITOS.md ao lado das imagens não é doc
+PASTAS_DE_CODIGO = {"src", "app", "lib", "internal", "cmd", "pkg", "server", "client", "backend", "frontend"}
+LIVRES_NO_CODIGO = NOMES_INSTRUCAO | {"README.md", "CHANGELOG.md", "SKILL.md"}
+# nome do doc -> onde ele mora no padrão (seção 1)
+DESTINO_POR_NOME = {
+    **{n: f"docs/00-getting-started/{n}.md" for n in ("onboarding", "setup")},
+    **{n: "docs/architecture/overview.md" for n in ("overview", "architecture")},
+    **{n: f"docs/architecture/{n}.md" for n in ("trd", "banco-de-dados", "fluxos")},
+    "fluxo": "docs/architecture/fluxos.md",
+    **{n: f"docs/product/{n}.md" for n in ("prd", "rules", "design-system", "design")},
+    **{n: f"docs/operations/{n}.md" for n in ("quality", "security", "erros")},
+    **{n: f"docs/operations/runbooks/{n}.md" for n in
+       ("release", "deploy-rollback", "deploy", "rollback", "backup-restore", "incidentes")},
+    **{n: f"docs/work/{n}.md" for n in ("handoff", "memory", "plano", "tasks")},
+}
+RE_ADR_SOLTO = re.compile(r"^(\d{4}-.+|adr-.+)\.md$", re.I)
+
+
+def secoes(texto: str) -> list[tuple[str, int]]:
+    """(título, linhas) de cada seção '##' fora de bloco de código; o que vem antes da primeira é a introdução."""
+    out: list[list] = [["(introdução)", 0]]
+    for linha in linhas_sem_blocos(texto):
+        titulo = linha[3:].strip().rstrip("#").strip() if linha.startswith("## ") else ""
+        if titulo:  # sem regex: numa linha enorme de espaços a regex ficava lenta demais
+            out.append([titulo[:40], 0])
+        out[-1][1] += 1
+    return [(t, n) for t, n in out if n]
+
+
+def plano_divisao(rel: str, texto: str) -> str:
+    """Uma linha com o roteamento proposto: o arquivo vira índice e cada seção grande vai para uma pasta."""
+    sec = [s for s in secoes(texto) if s[0] != "(introdução)"]
+    if len(sec) < 2:
+        return ("Sem seções '##' para dividir: separar por assunto em arquivos novos, ou cortar o que o "
+                "código já diz.")
+    maiores = ", ".join(f"'{t}' ({n} linhas)" for t, n in sorted(sec, key=lambda s: -s[1])[:3])
+    pasta = rel[:-3] if rel.endswith(".md") else rel
+    return (f"Dividir: manter {rel} como roteador (até 25 linhas, tabela assunto | arquivo) e mover cada seção "
+            f"grande para {pasta}/<secao>.md. Maiores: {maiores}. Depois, citar no docs/INDEX.md e rodar de novo.")
+
+
+def correcao_instrucao(rel: str, texto: str) -> str:
+    return ("Deixar só o essencial e mover o resto para docs/ com link: um @import carrega junto e não reduz "
+            "o custo; regra de uma parte do código vai em .claude/rules/ com paths. " + plano_divisao(rel, texto))
+
+
+def checar_tamanho(raiz: Path, todos: list[str]) -> list[Achado]:
+    """Instrução do agente, SKILL.md e docs/ grandes demais: o agente lê só o começo, ou lê tudo e perde a atenção."""
+    A: list[Achado] = []
+    vistos: set[str] = set()  # arquivo real já medido: CLAUDE.md -> AGENTS.md avisa uma vez só
+    for rel in todos:
+        nome = posixpath.basename(rel)
+        if not nome.endswith(".md"):
+            continue
+        if nome in NOMES_INSTRUCAO:
+            limite_linhas, tipo = MAX_LINHAS_INSTRUCAO, "Instrução do agente"
+        elif nome == "SKILL.md" and not any(seg.startswith(".") for seg in rel.split("/")):
+            # .agents/, .claude/, .cursor/: skill instalada de terceiros, não é doc do projeto
+            limite_linhas, tipo = MAX_LINHAS_SKILL, "SKILL.md"
+        elif (rel.startswith("docs/") and not rel.startswith(SEM_LIMITE_GERAL) and "/work/" not in rel
+              and nome != "INDEX.md" and rel != "docs/operations/erros.md"):
+            limite_linhas, tipo = MAX_LINHAS_DOC, "Doc"
+        else:
+            continue
+        real = os.path.realpath(raiz / rel)
+        if real in vistos:
+            continue
+        vistos.add(real)
+        t = ler(raiz / rel)
+        n = len(t.splitlines())
+        if tipo == "Doc":
+            if n > limite_linhas:
+                A.append(Achado("aviso", "tamanho", rel, f"Doc grande: {n} linhas (referência {limite_linhas}).",
+                                plano_divisao(rel, t), codigo="SIZ002"))
+            continue
+        ini = "Instrução do agente acima do limite" if tipo == "Instrução do agente" else "SKILL.md acima do limite"
+        if n > limite_linhas:
+            corr = (correcao_instrucao(rel, t) if tipo == "Instrução do agente" else
+                    "Mover o detalhe para references/<assunto>.md, ligar do SKILL.md e deixar nele só o "
+                    "roteiro. " + plano_divisao(rel, t))
+            A.append(Achado("aviso", "tamanho", rel, f"{ini}: {n} linhas (máx. {limite_linhas}).", corr))
+        try:  # bytes do arquivo (com \r\n), como o Codex conta; o texto lido já os converteu
+            bytes_ = (raiz / rel).stat().st_size
+        except OSError:
+            bytes_ = len(t.encode("utf-8"))
+        if nome == "AGENTS.md" and bytes_ > MAX_BYTES_AGENTS:
+            A.append(Achado("aviso", "tamanho", rel,
+                            f"Instrução do agente acima do orçamento do Codex: {bytes_} bytes "
+                            f"(máx. {MAX_BYTES_AGENTS}); o que passa é truncado.", correcao_instrucao(rel, t)))
+    return A
+
+
+def checar_local(raiz: Path, todos: list[str]) -> list[Achado]:
+    """.md fora do lugar do padrão: solto na raiz, dentro do código ou fora da pasta do seu tipo."""
+    A: list[Achado] = []
+    com_codigo = set()  # pastas que têm código nelas ou abaixo: conteúdo de site (src/content/) não entra
+    for r in todos:
+        if Path(r).suffix.lower() in EXT_CODIGO:
+            d = posixpath.dirname(r)
+            while d and d not in com_codigo:
+                com_codigo.add(d)
+                d = posixpath.dirname(d)
+    for rel in todos:
+        nome = posixpath.basename(rel)
+        if not nome.endswith(".md"):
+            continue
+        partes = rel.split("/")
+        stem = nome[:-3]
+        chave = RE_PREFIXO_NUM.sub("", stem).lower()
+        if len(partes) == 1:
+            if stem.upper() in RAIZ_PERMITIDA:
+                continue
+            dest = DESTINO_POR_NOME.get(chave, "a pasta do tipo dele em docs/ (seção 1)")
+            A.append(Achado("aviso", "local", rel, "Doc solto na raiz do repositório.",
+                            f"Mover para {dest}: a raiz fica com README e arquivos de convenção."))
+        elif partes[0] == "docs":
+            if (rel[5:].startswith(FORA_DE_EQUIVALENTE) or "/work/" in rel
+                    or nome in ("INDEX.md", "README.md") or nome.startswith("_")
+                    or RE_PREFIXO_NUM.match(nome) or nome.startswith("referencia-")
+                    or "/diagramas/" in rel or "/runbooks/" in rel):
+                continue
+            dest = DESTINO_POR_NOME.get(chave)
+            if dest is None and RE_ADR_SOLTO.match(nome):
+                dest = "docs/architecture/adr/" + nome
+            elif dest is None and (chave.startswith("runbook") or chave.endswith("-runbook")):
+                dest = "docs/operations/runbooks/" + nome
+            if dest and dest != rel:
+                A.append(Achado("aviso", "local", rel, "Doc fora da pasta do seu tipo.",
+                                f"Mover com git mv para {dest} (seção 1) e atualizar os links."))
+            elif dest is None and len(partes) == 2:
+                A.append(Achado("aviso", "local", rel, "Doc fora da pasta do seu tipo: solto na raiz de docs/.",
+                                "Colocar numa subpasta por assunto (seção 1): só INDEX.md e README.md ficam na raiz."))
+        elif (partes[0] in PASTAS_DE_CODIGO or "src" in partes[:-1]) and nome not in LIVRES_NO_CODIGO \
+                and not RE_TESTE.search(rel) and not rel.startswith(".") \
+                and not PASTAS_DE_MIDIA.intersection(partes[:-1]) and posixpath.dirname(rel) in com_codigo:
+            A.append(Achado("aviso", "local", rel, "Doc dentro do código.",
+                            "Mover para docs/ (módulo: docs/modules/<modulo>/, regra 5) ou fundir no README da pasta."))
+    return A
+
+
+def graphify_out_com_link(raiz: Path) -> bool:
+    """graphify-out/ ou um item dele (graph.json...) é link: o graphify gravaria através dele, para fora
+    do projeto ou por cima de outro arquivo. links_que_saem não entra nessa pasta (está em IGNORAR)."""
+    pasta = os.path.join(raiz, "graphify-out")
+    try:
+        return e_link(pasta) or any(e_link(os.path.join(pasta, n)) for n in os.listdir(pasta))
+    except OSError:
+        return False
+
+
+def rodar_graphify(raiz: Path, timeout: int = 120) -> None:
+    """--graphify: atualiza o grafo antes de auditar. Só com a flag, só do PATH absoluto, nunca no hook."""
+    exe = achar_exe("graphify")
+    if exe is None:
+        print("padrao-docs: --graphify: graphify não está no PATH; seguindo com o grafo que existir "
+              "(instalar: https://github.com/safishamsi/graphify).", file=sys.stderr)
+        return
+    try:
+        r = subprocess.run([exe, "update", "."], cwd=str(raiz), capture_output=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError, ValueError) as e:
+        print(f"padrao-docs: --graphify: não rodou ({type(e).__name__}); seguindo com o grafo que existir.",
+              file=sys.stderr)
+        return
+    if r.returncode:
+        fim = r.stderr.decode('utf-8', 'replace').strip().splitlines()
+        print(f"padrao-docs: --graphify: 'graphify update .' saiu com {r.returncode}"
+              f"{(': ' + uma_linha(fim[-1])[:200]) if fim else ''}; seguindo com o grafo que existir.",
+              file=sys.stderr)
+        return
+    print("padrao-docs: --graphify: grafo atualizado ('graphify update .').", file=sys.stderr)
+
+
+
 def detectar_capacidades(raiz: Path, codigo: list[str]) -> dict[str, tuple[list[str], bool]]:
     """Capacidade -> (evidências, achou por caminho?). Por caminho é sinal forte; por import, fraco."""
     resultado = {}
@@ -1133,7 +1330,7 @@ def checar_grafo(raiz: Path, grafo: Path, ctx: dict) -> tuple[list[Achado], list
     A: list[Achado] = []
     try:
         g = json.loads(ler(grafo))
-    except json.JSONDecodeError as e:
+    except (json.JSONDecodeError, RecursionError) as e:  # RecursionError: JSON com milhares de níveis
         A.append(Achado("erro", "graphify", str(grafo), f"graph.json inválido: {e}", "Rodar graphify de novo."))
         return A, []
     if not isinstance(g, dict) or not isinstance(g.get("nodes", []), list):
@@ -1635,6 +1832,10 @@ def foto(raiz: Path) -> dict | None:
         if rel and any(e.name == ".git" for e in entradas):
             continue  # outro repositório dentro deste (worktree, submódulo)
         for e in entradas:
+            if LIMITE_FOTO is not None and time.monotonic() > LIMITE_FOTO:  # foto parcial acusaria arquivo que não mudou
+                print("padrao-docs hook: a leitura do projeto passou do prazo; sem cobrança de docs.",
+                      file=sys.stderr)
+                return None
             try:
                 st = e.stat(follow_symlinks=False)
             except OSError:
@@ -1909,9 +2110,10 @@ def cobranca_final(raiz: Path, estado: dict) -> str | None:
 
 def rodar_hook() -> int:
     """Hooks SessionStart e Stop do Claude Code. Nunca derruba a sessão: erro vai ao stderr e sai 0."""
-    global RAIZ_CONFINADA, PRAZO
+    global RAIZ_CONFINADA, PRAZO, LIMITE_FOTO
     try:
         PRAZO = time.monotonic() + PRAZO_SEGUNDOS
+        LIMITE_FOTO = PRAZO + 5
         d = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace") or "{}")
         evento = d.get("hook_event_name")
         if evento not in ("SessionStart", "Stop") or d.get("stop_hook_active"):
@@ -1938,8 +2140,11 @@ def rodar_hook() -> int:
                 if parcial:
                     estado["parcial"] = True
             for velho in arq.parent.glob("*.json*"):
-                if time.time() - velho.stat().st_mtime > DIAS_ESTADO * 86400:
-                    velho.unlink(missing_ok=True)
+                try:  # outra sessão pode apagar o mesmo arquivo agora
+                    if time.time() - velho.stat().st_mtime > DIAS_ESTADO * 86400:
+                        velho.unlink(missing_ok=True)
+                except OSError:
+                    pass
         elif estado is None:  # hook ligado no meio da sessão: só marca o ponto de partida
             estado = foto(raiz)
         else:
@@ -2026,6 +2231,9 @@ def main() -> int:
                     help="códigos ou prefixos a ignorar, separados por vírgula (ex.: COB,GRF004)")
     ap.add_argument("--affected", action="store_true",
                     help="só lista os docs a conferir para o código alterado sem commit (text ou json)")
+    ap.add_argument("--graphify", action="store_true",
+                    help="antes de auditar, roda 'graphify update .' se o graphify estiver no PATH "
+                         "(grava em graphify-out/; fora do hook e do --affected)")
     ap.add_argument("--version", action="version", version=f"docs_check {__version__}")
     a = ap.parse_args()
     if a.json:
@@ -2034,11 +2242,15 @@ def main() -> int:
         sys.stdout.reconfigure(encoding="utf-8")
         sys.stderr.reconfigure(encoding="utf-8")
     if a.hook:
+        if a.graphify:
+            ap.error("--graphify não vale com --hook: o hook não grava nem roda programa")
         return rodar_hook()
     if a.raiz is None:
         ap.error("informe a raiz do repositório")
     if a.affected and a.format not in ("text", "json"):
         ap.error("--affected aceita só --format text ou json")
+    if a.graphify and (a.affected or a.apontar):
+        ap.error("--graphify vale só para a auditoria")
     raiz = Path(a.raiz).resolve()
     if not raiz.is_dir():
         print(f"Pasta não encontrada: {raiz}", file=sys.stderr)
@@ -2071,6 +2283,11 @@ def verificar(a: argparse.Namespace, raiz: Path) -> int:
     raiz = Confinado(raiz)  # daqui em diante a garantia não depende do que a varredura acima achou
     if a.affected:
         return imprimir_afetados(raiz, a.format)
+    if a.graphify and (LINKS_DE_FORA or graphify_out_com_link(raiz)):  # o graphify seguiria o link
+        print("padrao-docs: --graphify recusado: há link para fora do projeto (acima) ou dentro de "
+              "graphify-out/; troque-o pela pasta ou arquivo real.", file=sys.stderr)
+    elif a.graphify:
+        rodar_graphify(raiz)
     todos = arquivos_repo(raiz)
     achados, ctx = checar_docs(raiz, todos)
     grafo = raiz / "graphify-out" / "graph.json"
@@ -2098,6 +2315,8 @@ def verificar(a: argparse.Namespace, raiz: Path) -> int:
                               "Sem grafo: cobertura do código não verificada.",
                               "Rodar 'graphify update .' na raiz e repetir esta checagem."))
     if (raiz / "docs").is_dir():  # abaixo do limiar (sem docs/) não se cobra doc por capacidade
+        achados += checar_tamanho(raiz, todos)
+        achados += checar_local(raiz, todos)
         achados += checar_capacidades(raiz, todos, codigo, ctx)
         achados += checar_simbolos(raiz, codigo, ctx)
         achados += checar_erros(raiz, codigo, ctx)

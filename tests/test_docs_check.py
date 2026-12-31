@@ -181,6 +181,259 @@ class DocsCheckTest(unittest.TestCase):
                            capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(r.returncode, 2)
 
+    # --- tamanho, local e --graphify (1.11.0) -------------------------------------------------
+
+    def avisos(self, dados, codigo):
+        return [a for a in self.achados(dados, "aviso") if a["codigo"] == codigo]
+
+    def test_instrucao_do_agente_acima_de_200_linhas(self):
+        arqs = conforme()
+        arqs["CLAUDE.md"] = "@AGENTS.md\n" + "## Regras\n" + "regra\n" * 198  # 200 linhas: no limite
+        escrever(self.raiz, arqs)
+        self.assertEqual(self.avisos(self.rodar()[1], "SIZ001"), [])
+        arqs["CLAUDE.md"] += "mais uma\n"  # 201
+        escrever(self.raiz, arqs)
+        codigo, dados = self.rodar()
+        achado, = self.avisos(dados, "SIZ001")
+        self.assertEqual((codigo, achado["arquivo"]), (0, "CLAUDE.md"))  # só aviso
+        self.assertIn("201 linhas", achado["problema"])
+        self.assertIn("@import", achado["correcao"])
+
+    def test_agents_md_acima_do_orcamento_do_codex(self):
+        arqs = conforme()
+        arqs["AGENTS.md"] += ("x" * 99 + "\n") * 330  # 331 linhas e mais de 32 KiB
+        escrever(self.raiz, arqs)
+        textos = [a["problema"] for a in self.avisos(self.rodar()[1], "SIZ001")]
+        self.assertTrue(any("331 linhas" in t for t in textos), textos)
+        self.assertTrue(any("bytes (máx. 32768)" in t for t in textos), textos)
+
+    def test_skill_md_acima_de_500_linhas(self):
+        arqs = conforme()
+        arqs["skills/x/SKILL.md"] = "## Passos\n" + "linha\n" * 500  # 501
+        arqs[".agents/skills/y/SKILL.md"] = "linha\n" * 900  # skill de terceiros instalada: fora
+        arqs[".claude/skills/z/SKILL.md"] = "linha\n" * 900
+        escrever(self.raiz, arqs)
+        achado, = self.avisos(self.rodar()[1], "SIZ001")
+        self.assertEqual(achado["arquivo"], "skills/x/SKILL.md")
+        self.assertIn("references/", achado["correcao"])
+
+    def test_doc_grande_propoe_roteador_e_poupa_o_que_ja_tem_limite(self):
+        arqs = conforme()
+        arqs["docs/architecture/trd.md"] = ("intro\n" * 3 + "## Contratos\n" + "c\n" * 250 + "```\n## fora\n```\n"
+                                            "## Versões\n" + "v\n" * 100 + "## Fim\n" + "f\n" * 45)  # 404 linhas
+        arqs["docs/INDEX.md"] += "| contratos | architecture/trd.md | ok |\n"
+        arqs["docs/operations/erros.md"] = "| E001 | x |\n" * 500  # catálogo cresce por natureza
+        arqs["docs/work/memory.md"] += "diário\n" * 500          # tem limite próprio (WRK002)
+        arqs["docs/architecture/pequeno.md"] = "## A\n" + "a\n" * 399  # 400: no limite
+        escrever(self.raiz, arqs)
+        achado, = self.avisos(self.rodar()[1], "SIZ002")
+        self.assertEqual(achado["arquivo"], "docs/architecture/trd.md")
+        self.assertIn("roteador", achado["correcao"])
+        self.assertIn("docs/architecture/trd/<secao>.md", achado["correcao"])
+        self.assertIn("'Contratos' (254 linhas)", achado["correcao"])  # a cerca não abre seção
+        self.assertNotIn("'fora'", achado["correcao"])
+
+    def test_doc_grande_sem_secoes_nao_finge_roteador(self):
+        arqs = conforme()
+        arqs["docs/architecture/trd.md"] = "texto\n" * 401
+        escrever(self.raiz, arqs)
+        achado, = self.avisos(self.rodar()[1], "SIZ002")
+        self.assertIn("Sem seções", achado["correcao"])
+
+    def test_doc_solto_na_raiz_do_repositorio(self):
+        arqs = conforme()
+        arqs.update({"NOTAS.md": LINHAS, "setup.md": LINHAS, "CHANGELOG.md": LINHAS, "SECURITY.md": LINHAS,
+                     "PRODUCT.md": LINHAS, "DESIGN.md": LINHAS})  # os dois últimos: convenção de ferramenta
+        escrever(self.raiz, arqs)
+        achados = {a["arquivo"]: a for a in self.avisos(self.rodar()[1], "LOC001")}
+        self.assertEqual(sorted(achados), ["NOTAS.md", "setup.md"])
+        self.assertIn("docs/00-getting-started/setup.md", achados["setup.md"]["correcao"])
+
+    def test_doc_dentro_do_codigo(self):
+        arqs = conforme()
+        arqs.update({"src/auth/NOTAS.md": LINHAS, "src/auth/README.md": LINHAS, "src/auth/login.ts": "x\n",
+                     "tests/fixtures/src/caso.md": LINHAS, "packages/ui/src/uso.md": LINHAS,
+                     "packages/ui/README.md": LINHAS, "packages/ui/src/uso.ts": "x\n",
+                     "web/src/assets/fotos/CREDITOS.md": LINHAS, "web/src/assets/fotos/capa.ts": "x\n",
+                     "site/src/content/blog/post.md": LINHAS, "site/src/pages/sobre.md": LINHAS,
+                     "site/src/index.ts": "x\n"})  # conteúdo de site em src/ não é doc dentro do código
+        escrever(self.raiz, arqs)
+        achados = sorted(a["arquivo"] for a in self.avisos(self.rodar()[1], "LOC002"))
+        self.assertEqual(achados, ["packages/ui/src/uso.md", "src/auth/NOTAS.md"])
+
+    def test_doc_fora_da_pasta_do_seu_tipo(self):
+        arqs = conforme()
+        arqs.update({
+            "docs/runbook-deploy.md": LINHAS,                      # -> operations/runbooks/
+            "docs/0007-usar-redis.md": LINHAS,                     # -> architecture/adr/
+            "docs/architecture/security.md": LINHAS,               # -> operations/security.md
+            "docs/anotacoes.md": LINHAS,                           # solto na raiz de docs/
+            "docs/operations/runbooks/restauracao.md": LINHAS,     # certo
+            "docs/operations/runbooks/security.md": LINHAS,        # runbook por local: certo
+            "docs/product/prd.md": LINHAS,                         # certo
+            "docs/modules/x/INDEX.md": "# x\nEscopo: a\nCódigo: b\n",
+            "docs/architecture/referencia-api.md": LINHAS,         # referência de terceiros: fica ao lado
+            "docs/api/setup.md": LINHAS,                           # docs/api/ repete nomes do padrão: livre
+            "docs/api/security.md": LINHAS,
+        })
+        escrever(self.raiz, arqs)
+        achados = {a["arquivo"]: a["correcao"] for a in self.avisos(self.rodar()[1], "LOC003")}
+        self.assertEqual(sorted(achados), ["docs/0007-usar-redis.md", "docs/anotacoes.md",
+                                           "docs/architecture/security.md", "docs/runbook-deploy.md"])
+        self.assertIn("docs/operations/runbooks/runbook-deploy.md", achados["docs/runbook-deploy.md"])
+        self.assertIn("docs/architecture/adr/0007-usar-redis.md", achados["docs/0007-usar-redis.md"])
+        self.assertIn("docs/operations/security.md", achados["docs/architecture/security.md"])
+
+    def test_ignore_desliga_tamanho_e_local(self):
+        arqs = conforme()
+        arqs.update({"NOTAS.md": LINHAS, "docs/architecture/trd.md": "texto\n" * 401})
+        arqs["docs/INDEX.md"] += "| contratos | architecture/trd.md | ok |\n"
+        escrever(self.raiz, arqs)
+        r = subprocess.run([sys.executable, str(SCRIPT), str(self.raiz), "--json", "--strict"],
+                           capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(r.returncode, 1)  # --strict: os avisos novos derrubam o CI de quem o usa
+        r = subprocess.run([sys.executable, str(SCRIPT), str(self.raiz), "--json", "--strict",
+                            "--ignore", "SIZ,LOC"], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_limites_de_baixo_nao_avisam(self):
+        agents = "Antes de codar, leia docs/work/handoff.md e docs/INDEX.md\n"
+        arqs = conforme()
+        arqs["AGENTS.md"] = agents + "y" * (32768 - len(agents.encode()) - 1) + "\n"  # exatamente 32768 bytes
+        arqs["skills/x/SKILL.md"] = "## Passos\n" + "linha\n" * 499  # exatamente 500 linhas
+        escrever(self.raiz, arqs)
+        self.assertEqual(self.avisos(self.rodar()[1], "SIZ001"), [])
+        arqs["AGENTS.md"] += "z"  # 32769
+        escrever(self.raiz, arqs)
+        achado, = self.avisos(self.rodar()[1], "SIZ001")
+        self.assertIn("32769 bytes", achado["problema"])
+
+    def test_agents_md_conta_os_bytes_do_arquivo_com_fim_de_linha_do_windows(self):
+        escrever(self.raiz, conforme())
+        # 190 linhas: 32680 bytes só com \n, 32870 com \r\n (o Codex conta o arquivo, não o texto convertido)
+        linha = "docs/INDEX.md handoff " + "x" * 149
+        (self.raiz / "AGENTS.md").write_bytes(("\r\n".join([linha] * 190) + "\r\n").encode())
+        achado, = self.avisos(self.rodar()[1], "SIZ001")
+        self.assertIn("32870 bytes", achado["problema"])
+
+    def test_linha_enorme_nao_trava_a_divisao_em_secoes(self):
+        arqs = conforme()
+        arqs["docs/architecture/trd.md"] = "## B\n" + "x\n" * 405 + "## a" + " " * 200_000 + "x\n"
+        escrever(self.raiz, arqs)
+        r = subprocess.run([sys.executable, str(SCRIPT), str(self.raiz), "--json"], capture_output=True,
+                           text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(len(self.avisos(json.loads(r.stdout), "SIZ002")), 1)
+
+    def fake_path(self, graphify: str | None) -> dict:
+        """PATH só com o git e, se pedido, um graphify de mentira que deixa uma marca em graphify-out/."""
+        bin_ = self.tmp / "bin"
+        bin_.mkdir(exist_ok=True)
+        if not (bin_ / "git").exists():
+            (bin_ / "git").symlink_to(shutil.which("git"))
+        if graphify is not None:
+            g = bin_ / "graphify"
+            g.unlink(missing_ok=True)
+            g.write_text(graphify, encoding="utf-8")
+            g.chmod(0o755)
+        return {**os.environ, "PATH": str(bin_)}
+
+    @unittest.skipIf(os.name == "nt", "o graphify falso é um script de shell")
+    def test_graphify_so_roda_com_a_flag(self):
+        escrever(self.raiz, conforme())
+        env = self.fake_path('#!/bin/sh\n[ "$1" = update ] && [ "$2" = . ] || exit 9\nPATH=/usr/bin:/bin\n'
+                             'mkdir -p graphify-out && echo ok > graphify-out/rodou.txt\n')
+        marca = self.raiz / "graphify-out" / "rodou.txt"
+        cmd = [sys.executable, str(SCRIPT), str(self.raiz), "--json"]
+        subprocess.run(cmd, capture_output=True, text=True, env=env)
+        self.assertFalse(marca.exists())  # a auditoria padrão continua só lendo
+        r = subprocess.run([*cmd, "--graphify"], capture_output=True, text=True, env=env)
+        self.assertTrue(marca.exists())
+        self.assertIn("grafo atualizado", r.stderr)
+        json.loads(r.stdout)  # o aviso vai para o stderr: o JSON segue limpo
+
+    @unittest.skipIf(os.name == "nt", "o graphify falso é um script de shell")
+    def test_graphify_ausente_ou_com_falha_nao_derruba_a_auditoria(self):
+        escrever(self.raiz, conforme())
+        cmd = [sys.executable, str(SCRIPT), str(self.raiz), "--json", "--graphify"]
+        r = subprocess.run(cmd, capture_output=True, text=True, env=self.fake_path(None))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("não está no PATH", r.stderr)
+        r = subprocess.run(cmd, capture_output=True, text=True, env=self.fake_path("#!/bin/sh\nexit 3\n"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("saiu com 3", r.stderr)
+        r = subprocess.run(cmd, capture_output=True, text=True,
+                           env=self.fake_path("#!/bin/sh\necho 'falhou aqui' >&2\nexit 4\n"))
+        self.assertIn("saiu com 4: falhou aqui", r.stderr)  # o motivo do graphify aparece
+
+    @unittest.skipIf(os.name == "nt", "o graphify falso é um script de shell")
+    def test_graphify_recusa_link_para_fora_do_projeto(self):
+        fora = self.tmp / "fora"
+        fora.mkdir()
+        env = self.fake_path('#!/bin/sh\nPATH=/usr/bin:/bin\nmkdir -p graphify-out\n'
+                             'echo x > graphify-out/escreveu.txt\n')
+        for alvo in ("graphify-out", "src_externo"):  # o graphify gravaria, ou leria, do lado de fora
+            with self.subTest(link=alvo):
+                shutil.rmtree(self.raiz, ignore_errors=True)
+                self.raiz.mkdir()
+                git(self.raiz, "init", "-q")
+                escrever(self.raiz, conforme())
+                os.symlink(fora, self.raiz / alvo)
+                r = subprocess.run([sys.executable, str(SCRIPT), str(self.raiz), "--json", "--graphify"],
+                                   capture_output=True, text=True, env=env)
+                self.assertIn("--graphify recusado", r.stderr)
+                self.assertEqual(list(fora.iterdir()), [])
+                self.assertFalse((self.raiz / "graphify-out" / "escreveu.txt").exists())
+
+    @unittest.skipIf(os.name == "nt", "o graphify falso é um script de shell")
+    def test_graphify_recusa_link_dentro_de_graphify_out(self):
+        env = self.fake_path('#!/bin/sh\nPATH=/usr/bin:/bin\nmkdir -p graphify-out\n'
+                             'echo x > graphify-out/graph.json\n')
+        vitima_fora = self.tmp / "fora" / "alvo.txt"
+        for nome, alvo in (("de fora", vitima_fora), ("de dentro", self.raiz / "ALVO.txt")):
+            with self.subTest(alvo=nome):
+                shutil.rmtree(self.raiz, ignore_errors=True)
+                self.raiz.mkdir()
+                git(self.raiz, "init", "-q")
+                escrever(self.raiz, conforme())
+                alvo.parent.mkdir(exist_ok=True)
+                alvo.write_text("intacto\n", encoding="utf-8")
+                (self.raiz / "graphify-out").mkdir()
+                os.symlink(alvo, self.raiz / "graphify-out" / "graph.json")
+                r = subprocess.run([sys.executable, str(SCRIPT), str(self.raiz), "--json", "--graphify"],
+                                   capture_output=True, text=True, env=env)
+                self.assertIn("--graphify recusado", r.stderr)
+                self.assertEqual(alvo.read_text(encoding="utf-8"), "intacto\n")
+
+    @unittest.skipIf(os.name == "nt", "symlink no Windows pede privilégio")
+    def test_claude_md_ligado_ao_agents_md_avisa_uma_vez(self):
+        arqs = conforme()
+        arqs["AGENTS.md"] += "regra\n" * 210
+        escrever(self.raiz, arqs)
+        os.symlink("AGENTS.md", self.raiz / "CLAUDE.md")
+        self.assertEqual([a["arquivo"] for a in self.avisos(self.rodar()[1], "SIZ001")], ["AGENTS.md"])
+
+    def test_graph_json_muito_aninhado_vira_achado_e_nao_traceback(self):
+        escrever(self.raiz, {**conforme(), "graphify-out/graph.json": "[" * 100_000})
+        r = self.rodar_cli("--json")
+        dados = json.loads(r.stdout)
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertTrue(any(a["codigo"] == "GRF001" for a in dados["achados"]))
+
+    @unittest.skipIf(os.name == "nt", "symlink no Windows pede privilégio")
+    def test_claude_md_ligado_a_doc_comum_segue_o_limite_da_instrucao(self):
+        arqs = conforme()
+        arqs["docs/architecture/guia-agente.md"] = "## Regras\n" + "regra\n" * 300  # 301: abaixo de 400
+        arqs["docs/INDEX.md"] += "| guia | architecture/guia-agente.md | ok |\n"
+        escrever(self.raiz, arqs)
+        os.symlink("docs/architecture/guia-agente.md", self.raiz / "CLAUDE.md")
+        achado, = self.avisos(self.rodar()[1], "SIZ001")
+        self.assertEqual(achado["arquivo"], "CLAUDE.md")  # o limite de 200, não o de 400 dos docs
+
+    def test_graphify_nao_vale_com_affected_nem_hook(self):
+        escrever(self.raiz, conforme())
+        self.assertEqual(self.rodar_cli("--graphify", "--affected").returncode, 2)
+        self.assertEqual(self.rodar_cli("--graphify", "--hook").returncode, 2)
+
     # --- erros que devem ser detectados ---------------------------------------------------
 
     def test_erros_plantados(self):
@@ -444,7 +697,7 @@ class DocsCheckTest(unittest.TestCase):
         projeto = self.raiz / "apps/web"
         escrever(projeto, arqs)
         r = subprocess.run([sys.executable, str(SCRIPT), str(projeto), "--format", "sarif",
-                            "--ignore", "IDX,NOM"], capture_output=True, text=True, encoding="utf-8")
+                            "--ignore", "IDX,NOM,LOC"], capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(r.returncode, 1, r.stderr)
         dados = json.loads(r.stdout)
         self.assertEqual(dados["version"], "2.1.0")
@@ -1285,6 +1538,25 @@ class HookTest(unittest.TestCase):
         sys.modules[spec.name] = m
         spec.loader.exec_module(m)
         return m
+
+    def test_foto_para_no_prazo_em_vez_de_devolver_foto_parcial(self):
+        m = self.modulo()
+        self.assertIsNotNone(m.foto(self.raiz)["arquivos"])
+        m.LIMITE_FOTO = time.monotonic() - 1
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertIsNone(m.foto(self.raiz))
+        self.assertIn("passou do prazo", err.getvalue())
+
+    def test_limpeza_de_estado_que_some_no_meio_nao_impede_gravar_o_estado(self):
+        m = self.modulo()
+        entrada = json.dumps({"hook_event_name": "SessionStart", "cwd": str(self.raiz), "session_id": "s1",
+                              "source": "startup"})
+        fantasma = lambda self_, padrao: iter([self_ / "outra-sessao.json"])  # listado e já apagado
+        with mock.patch.dict(os.environ, {"HOME": str(self.tmp), "USERPROFILE": str(self.tmp)}), \
+                mock.patch.object(m.sys, "stdin", io.TextIOWrapper(io.BytesIO(entrada.encode()))), \
+                mock.patch.object(m.Path, "glob", fantasma), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(m.rodar_hook(), 0)
+        self.assertEqual(len(list((self.tmp / ".cache" / "padrao-docs").glob("s1-*.json"))), 1)
 
     def test_nome_de_arquivo_nao_injeta_linhas_no_contexto(self):
         linhas = self.modulo().linhas_afetados(

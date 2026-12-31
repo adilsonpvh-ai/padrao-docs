@@ -157,16 +157,17 @@ Nos outros projetos eles não dizem nada. O plugin já traz os hooks. Instalado 
 
 ## Verificador
 
-O `docs_check.py` só lê o repositório e usa só a biblioteca padrão do Python 3.10+. A auditoria e o `--affected` chamam o `git`: rode-os em repositório de confiança, não numa pasta recebida pronta (zip, cópia) de quem você não conhece. O `--hook` não usa `git`.
+O `docs_check.py` só lê o repositório (salvo `--apontar` e `--graphify`, que gravam) e usa só a biblioteca padrão do Python 3.10+. A auditoria e o `--affected` chamam o `git`, e o `--graphify` chama o `graphify`: rode-os em repositório de confiança, não numa pasta recebida pronta (zip, cópia) de quem você não conhece. O `--hook` não usa `git`.
 
 ```bash
 python skills/padrao-docs/scripts/docs_check.py /caminho/do/projeto
 python skills/padrao-docs/scripts/docs_check.py /caminho/do/projeto --format json
 python skills/padrao-docs/scripts/docs_check.py /caminho/do/projeto --strict --ignore COB
 python skills/padrao-docs/scripts/docs_check.py /caminho/do/projeto --affected
+python skills/padrao-docs/scripts/docs_check.py /caminho/do/projeto --graphify
 ```
 
-`--affected` lista só os docs a conferir para o código alterado e ainda não commitado.
+`--affected` lista só os docs a conferir para o código alterado e ainda não commitado. `--graphify` roda `graphify update .` antes de auditar, se o graphify estiver instalado; é a única flag da auditoria que grava (em `graphify-out/`), e nunca roda no hook nem no CI. Ele se recusa a rodar se houver link para fora do projeto ou dentro de `graphify-out/`.
 
 ```text
 [ERRO ] CAP001 docs/architecture/banco-de-dados.md
@@ -191,6 +192,8 @@ Cada achado tem um código estável (`CAP001`, `MOD001`...). `--ignore` aceita c
 | Conteúdo | esqueleto, link quebrado, `> Fonte:` ou caminho entre crases que sumiu, overview sem "Onde roda" |
 | Runbooks e ADR | data real ou "NÃO TESTADO", modelo copiado sem preencher, Risco e Rollback, `Status` válido, número repetido |
 | work/ e agente | `handoff.md` recente (até 40 linhas), "Armadilhas vigentes" curta, espelho de tarefas recente, `CLAUDE.md` importando `AGENTS.md` e citando o handoff |
+| Tamanho | `CLAUDE.md`/`AGENTS.md` acima de 200 linhas, `AGENTS.md` acima de 32 KiB (o Codex trunca), `SKILL.md` acima de 500, doc de `docs/` acima de 400; o aviso propõe o arquivo como roteador e as seções para pastas |
+| Local | `.md` solto na raiz, dentro de `src/` e afins (só onde há código ao lado), ou em `docs/` fora da pasta do seu tipo (`runbook-deploy.md`, `0007-x.md`, `security.md`; `docs/api/` é livre) |
 | O que ficou de fora | banco, rotas, interface e auth sem doc; entrega sem runbook de release |
 | Código × docs | função citada no doc que não existe mais no código (`calcularJuros()`) |
 | Com graphify | áreas do código que nenhum doc cita; funções centrais sem menção no overview ou em ADR; grafo desatualizado ou com código alterado sem commit |
@@ -246,7 +249,7 @@ jobs:
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/adilsonpvh-ai/padrao-docs
-    rev: v1.10.3
+    rev: v1.11.0
     hooks:
       - id: padrao-docs
 ```
@@ -264,7 +267,7 @@ Para saber quando sai versão nova: no GitHub, **Watch → Custom → Releases**
 ## Perguntas frequentes
 
 **Preciso do graphify?**
-Não. O verificador funciona sem ele; com o `graphify-out/graph.json` no repositório ele só acrescenta a checagem de áreas do código sem documentação.
+Não. O verificador funciona sem ele; com o `graphify-out/graph.json` no repositório ele só acrescenta a checagem de áreas do código sem documentação. Com o graphify instalado, `--graphify` o atualiza antes de auditar.
 
 **Funciona sem o Claude Code?**
 Sim. A skill segue o formato aberto de Agent Skills (`npx skills add` instala para Codex, Cursor e outros), e o verificador é um script Python comum.
@@ -341,7 +344,7 @@ Core ideas:
 - **Nothing empty**: a file only exists when there is real data; otherwise `docs/INDEX.md` marks it `n/a: reason`.
 - **Descriptive vs. normative docs**: descriptive docs follow the code; normative docs (requirements, rules, ADRs, runbooks) win, and any divergence becomes a task.
 - **Docs are reference, not commands**: agents never run a runbook or resume a plan without being asked.
-- **Checkable**: `docs_check.py` (read-only except `--apontar`, Python 3.10+, no dependencies) validates the structure and its consistency with the code and, with a [graphify](https://github.com/safishamsi/graphify) graph, reports code areas no doc mentions.
+- **Checkable**: `docs_check.py` (read-only except `--apontar` and `--graphify`, Python 3.10+, no dependencies) validates the structure and its consistency with the code and, with a [graphify](https://github.com/safishamsi/graphify) graph, reports code areas no doc mentions.
 
 Install as a skill to run it as `/padrao-docs` (the same command updates it):
 
